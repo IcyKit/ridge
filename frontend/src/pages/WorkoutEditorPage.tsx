@@ -354,7 +354,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
       {/* Header Metadata */}
       <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
             <Select
               aria-label="Тип тренировки"
               value={draft.type}
@@ -364,7 +364,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                   type: e.target.value as Schema['Workout']['type'],
                 }))
               }
-              className="h-9 text-xs font-semibold pr-9"
+              wrapperClassName="w-full min-w-0 sm:w-auto"
+              className="h-11 sm:h-9 text-xs font-semibold pr-9"
             >
               {(Object.keys(WORKOUT_TYPE_LABELS) as Schema['Workout']['type'][]).map((t) => (
                 <option key={t} value={t}>
@@ -377,10 +378,10 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
               type="date"
               value={draft.workoutDate}
               onChange={(e) => mutateDraft((prev) => ({ ...prev, workoutDate: e.target.value }))}
-              className="h-9 w-auto rounded-full font-mono-tech text-xs"
+              className="h-11 sm:h-9 min-w-0 w-full sm:w-auto rounded-full font-mono-tech text-xs"
             />
             {!online && (
-              <Badge variant="demo" className="rounded-full">
+              <Badge variant="demo" className="col-span-2 w-fit rounded-full sm:col-span-1">
                 <WifiOff className="h-3 w-3" /> Офлайн-режим
               </Badge>
             )}

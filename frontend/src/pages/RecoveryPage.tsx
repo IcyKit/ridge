@@ -88,8 +88,8 @@ export const RecoveryPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-5xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex items-center justify-end sm:justify-between gap-3">
+        <div className="hidden sm:block">
           <h1 className="font-topo-display text-2xl font-extrabold">Восстановление и замеры тела</h1>
           <p className="text-xs text-[var(--muted-foreground)]">
             Субъективный дневной чек-ин без медицинских оценок
@@ -100,7 +100,7 @@ export const RecoveryPage: React.FC = () => {
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="w-auto rounded-full font-mono-tech text-xs h-10"
+          className="w-full sm:w-auto rounded-full font-mono-tech text-xs h-10"
         />
       </div>
 

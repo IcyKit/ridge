@@ -48,15 +48,15 @@ export const HistoryPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex items-center justify-end sm:justify-between gap-3">
+        <div className="hidden sm:block">
           <h1 className="font-topo-display text-2xl font-extrabold">Журнал тренировок</h1>
           <p className="text-xs text-[var(--muted-foreground)]">
             Сохранённые силовые, скалолазание, кардио и выходы
           </p>
         </div>
-        <Link to="/workouts/new">
-          <Button className="rounded-full">
+        <Link to="/workouts/new" className="w-full sm:w-auto">
+          <Button className="w-full sm:w-auto rounded-full">
             <Plus className="h-4 w-4" />
             <span>Новая запись</span>
           </Button>
