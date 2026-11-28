@@ -15,7 +15,7 @@ test.describe('RIDGE Production E2E', () => {
     // 1. Login
     await page.goto('/');
     await page.getByLabel('Электронная почта').fill(EMAIL);
-    await page.getByLabel('Пароль').fill(PASSWORD);
+    await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти' }).click();
     await expect(page.getByRole('link', { name: 'Обзор' })).toBeVisible();
 
@@ -86,7 +86,7 @@ test.describe('RIDGE Production E2E', () => {
       const otherPage = await otherCtx.newPage();
       await otherPage.goto('/');
       await otherPage.getByLabel('Электронная почта').fill(OTHER_EMAIL);
-      await otherPage.getByLabel('Пароль').fill(OTHER_PASSWORD);
+      await otherPage.getByLabel('Пароль', { exact: true }).fill(OTHER_PASSWORD);
       await otherPage.getByRole('button', { name: 'Войти' }).click();
       await expect(otherPage.getByRole('link', { name: 'Обзор' })).toBeVisible();
 
@@ -101,7 +101,7 @@ test.describe('RIDGE Production E2E', () => {
 
     await page.goto('/');
     await page.getByLabel('Электронная почта').fill(EMAIL);
-    await page.getByLabel('Пароль').fill(PASSWORD);
+    await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти' }).click();
     await expect(page.getByRole('link', { name: 'Обзор' })).toBeVisible();
 
