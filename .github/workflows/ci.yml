@@ -71,14 +71,21 @@ jobs:
       - name: Playwright on built frontend
         working-directory: frontend
         run: |
-          "$RUNNER_TEMP/ridge" serve > "$RUNNER_TEMP/ridge-backend.log" 2>&1 &
-          npm run preview -- --host 127.0.0.1 --port 4180 > "$RUNNER_TEMP/ridge-frontend.log" 2>&1 &
+          "$RUNNER_TEMP/ridge" serve < /dev/null > "$RUNNER_TEMP/ridge-backend.log" 2>&1 &
+          npm run preview -- --host 127.0.0.1 --port 4180 --strictPort < /dev/null > "$RUNNER_TEMP/ridge-frontend.log" 2>&1 &
+          READY=0
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8081/readyz > /dev/null && curl -sf http://127.0.0.1:4180/ > /dev/null; then
+              READY=1
               break
             fi
             sleep 1
           done
+          if [ "$READY" -ne 1 ]; then
+            cat "$RUNNER_TEMP/ridge-backend.log" || true
+            cat "$RUNNER_TEMP/ridge-frontend.log" || true
+            exit 1
+          fi
           npx playwright install --with-deps chromium
           npm run test:e2e
       - uses: actions/upload-artifact@v4
