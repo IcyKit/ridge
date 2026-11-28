@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Core RIDGE Brand Tokens */
+  --ridge-orange: #F2643B;
+  --ridge-carbon: #151515;
+  --ridge-chalk: #F4F2ED;
+  --ridge-forest: #647D6D;
+
+  /* Default light tokens */
+  --background: #F4F2ED;
+  --foreground: #151515;
+  --card: #FAF9F6;
+  --card-foreground: #151515;
+  --popover: #FAF9F6;
+  --popover-foreground: #151515;
+  --primary: #F2643B;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E9E6DF;
+  --secondary-foreground: #151515;
+  --muted: #EAE7DF;
+  --muted-foreground: #5C5B57;
+  --accent: #647D6D;
+  --accent-foreground: #FFFFFF;
+  --destructive: #C83E2B;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(21, 21, 21, 0.12);
+  --input: rgba(21, 21, 21, 0.16);
+  --ring: #F2643B;
+  --radius: 0.5rem;
+}
+
+.dark {
+  --background: #151515;
+  --foreground: #F4F2ED;
+  --card: #1C1C1B;
+  --card-foreground: #F4F2ED;
+  --popover: #1E1E1D;
+  --popover-foreground: #F4F2ED;
+  --primary: #F2643B;
+  --primary-foreground: #151515;
+  --secondary: #252523;
+  --secondary-foreground: #F4F2ED;
+  --muted: #222220;
+  --muted-foreground: #9E9C96;
+  --accent: #647D6D;
+  --accent-foreground: #F4F2ED;
+  --destructive: #E5533D;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(244, 242, 237, 0.12);
+  --input: rgba(244, 242, 237, 0.16);
+  --ring: #F2643B;
+}
+
+/* Concept-specific typography classes */
+.font-topo-sans {
+  font-family: 'Manrope', 'Golos Text', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-topo-display {
+  font-family: 'Golos Text', 'Manrope', sans-serif;
+}
+
+.font-crux-sans {
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-crux-display {
+  font-family: 'Oswald', 'IBM Plex Sans', sans-serif;
+}
+
+.font-mono-tech {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Topographic subtle contour background for TOPO concept */
+.bg-topo-contours {
+  background-image: url("data:image/svg+xml,%3Csvg width='360' height='360' viewBox='0 0 360 360' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23647D6D' stroke-opacity='0.08' stroke-width='1'%3E%3Cpath d='M-20 80 C 40 40, 120 120, 190 70 S 310 30, 380 80'/%3E%3Cpath d='M-20 130 C 60 85, 130 165, 205 115 S 320 75, 380 125'/%3E%3Cpath d='M-20 185 C 70 140, 150 220, 225 165 S 330 130, 380 180'/%3E%3Cpath d='M-20 245 C 85 195, 165 275, 245 220 S 335 195, 380 240'/%3E%3Cpath d='M-20 305 C 95 260, 185 335, 265 285 S 345 260, 380 305'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 360px 360px;
+}
+
+.dark .bg-topo-contours {
+  background-image: url("data:image/svg+xml,%3Csvg width='360' height='360' viewBox='0 0 360 360' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23F4F2ED' stroke-opacity='0.045' stroke-width='1'%3E%3Cpath d='M-20 80 C 40 40, 120 120, 190 70 S 310 30, 380 80'/%3E%3Cpath d='M-20 130 C 60 85, 130 165, 205 115 S 320 75, 380 125'/%3E%3Cpath d='M-20 185 C 70 140, 150 220, 225 165 S 330 130, 380 180'/%3E%3Cpath d='M-20 245 C 85 195, 165 275, 245 220 S 335 195, 380 240'/%3E%3Cpath d='M-20 305 C 95 260, 185 335, 265 285 S 345 260, 380 305'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Precision micro-grid for CRUX concept */
+.bg-crux-grid {
+  background-image: radial-gradient(rgba(21, 21, 21, 0.12) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.dark .bg-crux-grid {
+  background-image: radial-gradient(rgba(244, 242, 237, 0.08) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 125, 109, 0.3);
+  border-radius: 9999px;
+}

@@ -1,0 +1,91 @@
+name: RIDGE CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=3s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      RIDGE_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      RIDGE_ORIGIN: http://127.0.0.1:4180
+      RIDGE_E2E_BASE_URL: http://127.0.0.1:4180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install and verify generated contracts
+        run: |
+          npm --prefix frontend ci
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+          make generate SQLC="$(go env GOPATH)/bin/sqlc"
+          git diff --exit-code -- backend/internal/platform/store frontend/src/shared/api/schema.ts
+          cd frontend
+          npx --yes @redocly/cli@2.30.0 lint --extends minimal ../api/openapi.yaml
+      - run: make lint
+      - run: make test
+      - name: Build backend
+        working-directory: backend
+        run: go build -o "$RUNNER_TEMP/ridge" ./cmd/ridge
+      - name: Build frontend
+        run: npm --prefix frontend run build
+      - name: Bootstrap isolated browser test accounts
+        run: |
+          "$RUNNER_TEMP/ridge" migrate-up
+          "$RUNNER_TEMP/ridge" seed
+          RIDGE_E2E_PASSWORD="$(openssl rand -hex 24)"
+          RIDGE_E2E_OTHER_PASSWORD="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$RIDGE_E2E_PASSWORD" "$RIDGE_E2E_OTHER_PASSWORD"
+          printf '%s\n' "$RIDGE_E2E_PASSWORD" | "$RUNNER_TEMP/ridge" create-user --email athlete@example.test --name Athlete --timezone Europe/Moscow
+          printf '%s\n' "$RIDGE_E2E_OTHER_PASSWORD" | "$RUNNER_TEMP/ridge" create-user --email other@example.test --name Other --timezone Europe/Moscow
+          {
+            printf 'RIDGE_E2E_EMAIL=athlete@example.test\n'
+            printf 'RIDGE_E2E_OTHER_EMAIL=other@example.test\n'
+            printf 'RIDGE_E2E_PASSWORD=%s\n' "$RIDGE_E2E_PASSWORD"
+            printf 'RIDGE_E2E_OTHER_PASSWORD=%s\n' "$RIDGE_E2E_OTHER_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Playwright on built frontend
+        working-directory: frontend
+        run: |
+          "$RUNNER_TEMP/ridge" serve > "$RUNNER_TEMP/ridge-backend.log" 2>&1 &
+          npm run preview -- --host 127.0.0.1 --port 4180 > "$RUNNER_TEMP/ridge-frontend.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8081/readyz > /dev/null && curl -sf http://127.0.0.1:4180/ > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-diagnostics
+          path: |
+            frontend/test-results/
+            ${{ runner.temp }}/ridge-backend.log
+            ${{ runner.temp }}/ridge-frontend.log

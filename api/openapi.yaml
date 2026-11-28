@@ -1,0 +1,2827 @@
+---
+openapi: 3.1.0
+info:
+  title: RIDGE API
+  version: 0.1.0
+  description: Production contract for the RIDGE application.
+servers:
+- url: "/"
+security:
+- sessionCookie: []
+paths:
+  "/healthz":
+    get:
+      tags:
+      - Infrastructure
+      summary: Health
+      operationId: health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Health"
+      security: []
+  "/readyz":
+    get:
+      tags:
+      - Infrastructure
+      summary: Readiness
+      operationId: readiness
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Health"
+        '503':
+          "$ref": "#/components/responses/Error503"
+      security: []
+  "/api/v1/auth/login":
+    post:
+      tags:
+      - Auth
+      summary: Login
+      operationId: login
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Opaque session cookie. HttpOnly and SameSite=Lax, with
+                Secure in production.
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '429':
+          "$ref": "#/components/responses/Error429"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Login"
+      security: []
+      description: Requires a trusted same-origin request. Rate limited. Issues a
+        new opaque session.
+  "/api/v1/auth/register":
+    post:
+      tags:
+      - Auth
+      summary: Register
+      operationId: register
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Opaque session cookie. HttpOnly and SameSite=Lax, with
+                Secure in production.
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Register"
+      security: []
+      description: Requires a trusted same-origin request. Rate limited. Creates a
+        new user account and issues an opaque session.
+  "/api/v1/auth/logout":
+    post:
+      tags:
+      - Auth
+      summary: Logout
+      operationId: logout
+      responses:
+        '204':
+          description: No content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Opaque session cookie. HttpOnly and SameSite=Lax, with
+                Secure in production.
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/auth/me":
+    get:
+      tags:
+      - Auth
+      summary: "Curren\x01 \x02ser"
+      operationId: currentUser
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '401':
+          "$ref": "#/components/responses/Error401"
+    patch:
+      tags:
+      - Auth
+      summary: "Updat\x01 \x02rofile"
+      operationId: updateProfile
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProfileUpdate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/places":
+    get:
+      tags: [Places]
+      summary: List available places
+      description: Searches the shared catalog and this account's previous private locations.
+      operationId: listPlaces
+      parameters:
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 160}
+      - name: mine
+        in: query
+        schema: {type: boolean}
+        description: Only places used by this account.
+      - name: cursor
+        in: query
+        schema: {type: string}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100}
+      - name: sort
+        in: query
+        schema: {type: string, enum: [asc, desc]}
+      responses:
+        '200':
+          description: Available places
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PlacePage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+    post:
+      tags: [Places]
+      summary: Publish a place name
+      description: Saves a shared name or returns the existing match after case and whitespace normalization.
+      operationId: createPlace
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 160}
+      responses:
+        '200':
+          description: Shared place
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Place"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '422':
+          "$ref": "#/components/responses/Error422"
+  "/api/v1/workouts":
+    get:
+      tags:
+      - Workouts
+      summary: "Lis\x01 \x02orkouts"
+      operationId: listWorkouts
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WorkoutPage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - strength
+          - climbing
+          - cardio
+          - hiking
+          - recovery
+          - other
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - draft
+          - in_progress
+          - completed
+      - name: location
+        in: query
+        description: Case-insensitive exact place name, including private locations.
+        schema: {type: string, maxLength: 160}
+    post:
+      tags:
+      - Workouts
+      summary: "Creat\x01 \x02orkout"
+      operationId: createWorkout
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Workout"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '200':
+          description: Idempotent retry
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Workout"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WorkoutCreate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      description: Persist the full aggregate transactionally using the supplied UUID.
+        Exact retries return the existing workout. A previous create with a different
+        canonical payload returns 409.
+  "/api/v1/workouts/{id}":
+    get:
+      tags:
+      - Workouts
+      summary: "Ge\x01 \x02orkout"
+      operationId: getWorkout
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Workout"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted workout revision.
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags:
+      - Workouts
+      summary: "Updat\x01 \x02orkout"
+      operationId: updateWorkout
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Workout"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WorkoutUpdate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      description: Checks the supplied revision. Each included child array replaces
+        that collection in the transaction. Omitted fields are unchanged.
+    delete:
+      tags:
+      - Workouts
+      summary: "Delet\x01 \x02orkout"
+      operationId: deleteWorkout
+      responses:
+        '204':
+          description: No content
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '412':
+          "$ref": "#/components/responses/Error412"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/workouts/{id}/duplicate":
+    post:
+      tags:
+      - Workouts
+      summary: "Duplicat\x01 \x02orkout"
+      operationId: duplicateWorkout
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Workout"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WorkoutDuplicate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      description: Create a draft with new child IDs and incomplete sets. Clear execution
+        timestamps and duration.
+  "/api/v1/exercises":
+    get:
+      tags:
+      - Exercises
+      summary: "Lis\x01 \x02xercises"
+      operationId: listExercises
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ExercisePage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: muscleGroup
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 160
+      - name: includeArchived
+        in: query
+        required: false
+        schema:
+          type: boolean
+    post:
+      tags:
+      - Exercises
+      summary: "Creat\x01 \x02xercise"
+      operationId: createExercise
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Exercise"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ExerciseCreate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/exercises/{id}":
+    get:
+      tags:
+      - Exercises
+      summary: "Ge\x01 \x02xercise"
+      operationId: getExercise
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Exercise"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags:
+      - Exercises
+      summary: "Updat\x01 \x02xercise"
+      operationId: updateExercise
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Exercise"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ExerciseUpdate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+    delete:
+      tags:
+      - Exercises
+      summary: "Archiv\x01 \x02xercise"
+      operationId: archiveExercise
+      responses:
+        '204':
+          description: No content
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/recovery":
+    get:
+      tags:
+      - Recovery
+      summary: "Lis\x01 \x02ecovery"
+      operationId: listRecovery
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecoveryPage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/recovery/{date}":
+    get:
+      tags:
+      - Recovery
+      summary: "Ge\x01 \x02ecovery"
+      operationId: getRecovery
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Recovery"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+    put:
+      tags:
+      - Recovery
+      summary: "Sav\x01 \x02ecovery"
+      operationId: saveRecovery
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Recovery"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RecoveryInput"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      description: Upsert the full check-in for the supplied user-local calendar date.
+  "/api/v1/body-metrics":
+    get:
+      tags:
+      - Body Metrics
+      summary: "Lis\x01 \x02od\x01 \x02etrics"
+      operationId: listBodyMetrics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BodyMetricPage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+    post:
+      tags:
+      - Body Metrics
+      summary: "Creat\x01 \x02od\x01 \x02etric"
+      operationId: createBodyMetric
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BodyMetric"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BodyMetricInput"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/body-metrics/{id}":
+    patch:
+      tags:
+      - Body Metrics
+      summary: "Updat\x01 \x02od\x01 \x02etric"
+      operationId: updateBodyMetric
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BodyMetric"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '422':
+          "$ref": "#/components/responses/Error422"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BodyMetricUpdate"
+      security:
+      - sessionCookie: []
+        csrfToken: []
+    delete:
+      tags:
+      - Body Metrics
+      summary: "Delet\x01 \x02od\x01 \x02etric"
+      operationId: deleteBodyMetric
+      responses:
+        '204':
+          description: No content
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - sessionCookie: []
+        csrfToken: []
+  "/api/v1/analytics/overview":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02verview"
+      operationId: getOverview
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Overview"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+  "/api/v1/analytics/exercises/{id}":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02xercis\x01 \x02nalytics"
+      operationId: getExerciseAnalytics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ExerciseAnalytics"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '404':
+          "$ref": "#/components/responses/Error404"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/analytics/climbing":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02limbin\x01 \x02nalytics"
+      operationId: getClimbingAnalytics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ClimbingAnalytics"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/analytics/cardio":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02ardi\x01 \x02nalytics"
+      operationId: getCardioAnalytics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CardioAnalytics"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/analytics/recovery":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02ecover\x01 \x02nalytics"
+      operationId: getRecoveryAnalytics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecoveryPage"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/analytics/body-metrics":
+    get:
+      tags:
+      - Analytics
+      summary: "Ge\x01 \x02od\x01 \x02etri\x01 \x02nalytics"
+      operationId: getBodyMetricAnalytics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BodyMetricAnalytics"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 30
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+  "/api/v1/export/json":
+    get:
+      tags:
+      - Export
+      summary: "Expor\x01 \x02son"
+      operationId: exportJSON
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Export"
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+        '401':
+          "$ref": "#/components/responses/Error401"
+      description: Download all account-owned training data and referenced catalog
+        records.
+  "/api/v1/export/csv":
+    get:
+      tags:
+      - Export
+      summary: "Expor\x01 \x02sv"
+      operationId: exportCSV
+      responses:
+        '200':
+          description: OK
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+      parameters:
+      - name: table
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - workouts
+          - exercise_sets
+          - climbing_attempts
+          - recovery
+          - body_metrics
+      description: Download a UTF-8 table with related UUIDs, measurement units and
+        dates.
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ridge_session
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  responses:
+    Error400:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error401:
+      description: Session missing, expired, or invalid credentials
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error403:
+      description: Forbidden origin, CSRF token, or mutation
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error404:
+      description: Resource not found in account scope
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error409:
+      description: Resource or revision conflict
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error412:
+      description: Revision precondition failed
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error422:
+      description: Invalid field or domain constraint
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error429:
+      description: Login rate limit exceeded
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error503:
+      description: Database unavailable
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+    Health:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+    Login:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    Register:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      - displayName
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 160
+    User:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - email
+      - displayName
+      - timezone
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 160
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 160
+    Session:
+      type: object
+      additionalProperties: false
+      required:
+      - user
+      - csrfToken
+      - expiresAt
+      properties:
+        user:
+          "$ref": "#/components/schemas/User"
+        csrfToken:
+          type: string
+          minLength: 32
+        expiresAt:
+          type: string
+          format: date-time
+    MeasurementConfig:
+      type: object
+      additionalProperties: false
+      required:
+      - allowed
+      - required
+      - sideMode
+      - externalLoadVolume
+      properties:
+        allowed:
+          type: array
+          items:
+            type: string
+            enum:
+            - repetitions
+            - weightKg
+            - durationSeconds
+            - platformHeightCm
+            - distanceMeters
+            - side
+            - rpe
+            - restSeconds
+          uniqueItems: true
+        required:
+          type: array
+          items:
+            type: string
+            enum:
+            - repetitions
+            - weightKg
+            - durationSeconds
+            - platformHeightCm
+            - distanceMeters
+            - side
+            - rpe
+            - restSeconds
+          uniqueItems: true
+        sideMode:
+          type: string
+          enum:
+          - none
+          - unilateral
+        externalLoadVolume:
+          type: boolean
+    ExerciseCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - slug
+      - measurementConfig
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        description:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        muscleGroups:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        equipment:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        instructions:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        measurementConfig:
+          "$ref": "#/components/schemas/MeasurementConfig"
+    ExerciseUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        description:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        muscleGroups:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        equipment:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        instructions:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        measurementConfig:
+          "$ref": "#/components/schemas/MeasurementConfig"
+    Exercise:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - ownerUserId
+      - name
+      - slug
+      - measurementConfig
+      - isArchived
+      - createdAt
+      - updatedAt
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        description:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        muscleGroups:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        equipment:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        instructions:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        measurementConfig:
+          "$ref": "#/components/schemas/MeasurementConfig"
+        id:
+          type: string
+          format: uuid
+        ownerUserId:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        isArchived:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WorkoutExercise:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - exerciseId
+      - position
+      - sets
+      properties:
+        id:
+          type: string
+          format: uuid
+        exerciseId:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 0
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        sets:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ExerciseSet"
+    ExerciseSet:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - setNumber
+      - side
+      - isWarmup
+      - isCompleted
+      properties:
+        id:
+          type: string
+          format: uuid
+        setNumber:
+          type: integer
+          minimum: 1
+        repetitions:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        weightKg:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        platformHeightCm:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        distanceMeters:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        side:
+          type: string
+          enum:
+          - left
+          - right
+          - both
+          - not_applicable
+        rpe:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 10
+          - type: 'null'
+        restSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        isWarmup:
+          type: boolean
+        isCompleted:
+          type: boolean
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+    ClimbingDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        technicalObservations:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        coachFeedback:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        fearOfHeight:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        fingerFatigue:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        forearmFatigue:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+    ClimbingAttempt:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - climbingType
+      - attemptNumber
+      - result
+      properties:
+        id:
+          type: string
+          format: uuid
+        routeName:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 160
+          - type: 'null'
+        routeColor:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 160
+          - type: 'null'
+        gradingSystem:
+          anyOf:
+          - type: string
+            enum:
+            - french
+            - fontainebleau
+            - v_scale
+            - yds
+          - type: 'null'
+        grade:
+          anyOf:
+          - type: string
+            maxLength: 24
+          - type: 'null'
+        climbingType:
+          type: string
+          enum:
+          - bouldering
+          - auto_belay
+          - top_rope
+          - lead
+        attemptNumber:
+          type: integer
+          minimum: 1
+        result:
+          type: string
+          enum:
+          - completed
+          - incomplete
+        style:
+          anyOf:
+          - type: string
+            enum:
+            - onsight
+            - flash
+            - redpoint
+            - other
+          - type: 'null'
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+    CardioSegment:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - position
+      - activityType
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 0
+        activityType:
+          type: string
+          enum:
+          - treadmill_walk
+          - running
+          - cycling
+          - hiking
+          - swimming
+          - kayaking
+          - other
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        distanceMeters:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        averageSpeedKmh:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        inclineValue:
+          anyOf:
+          - type: number
+          - type: 'null'
+        inclineUnit:
+          anyOf:
+          - type: string
+            enum:
+            - percent
+            - degrees
+            - unknown
+          - type: 'null'
+        elevationGainMeters:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        averageHeartRate:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        maxHeartRate:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        calories:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        backpackWeightKg:
+          anyOf:
+          - type: number
+            minimum: 0
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        autoDistance:
+          type: boolean
+          description: Estimate and store distance using speed and duration.
+        autoElevation:
+          type: boolean
+          description: Estimate treadmill ascent using belt distance and known incline.
+        autoCalories:
+          type: boolean
+          description: Estimate gross calories for supported treadmill walking using body weight on or before the workout date.
+    Place:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          description: Shared catalog identifier. Null for this account's private workout location.
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        name: {type: string, minLength: 1, maxLength: 160}
+    PlacePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Place"
+        nextCursor:
+          type: [string, 'null']
+    WorkoutCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - status
+      - title
+      - workoutDate
+      - exercises
+      - climbingAttempts
+      - cardioSegments
+      properties:
+        type:
+          type: string
+          enum:
+          - strength
+          - climbing
+          - cardio
+          - hiking
+          - recovery
+          - other
+        status:
+          type: string
+          enum:
+          - draft
+          - in_progress
+          - completed
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        workoutDate:
+          type: string
+          format: date
+        startedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finishedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        placeId:
+          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        location:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 160
+          - type: 'null'
+        perceivedExertion:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 10
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        exercises:
+          type: array
+          items:
+            "$ref": "#/components/schemas/WorkoutExercise"
+        climbingDetails:
+          anyOf:
+          - "$ref": "#/components/schemas/ClimbingDetails"
+          - type: 'null'
+        climbingAttempts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ClimbingAttempt"
+        cardioSegments:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CardioSegment"
+        id:
+          type: string
+          format: uuid
+    WorkoutUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - revision
+      properties:
+        type:
+          type: string
+          enum:
+          - strength
+          - climbing
+          - cardio
+          - hiking
+          - recovery
+          - other
+        status:
+          type: string
+          enum:
+          - draft
+          - in_progress
+          - completed
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        workoutDate:
+          type: string
+          format: date
+        startedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finishedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        placeId:
+          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        location:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 160
+          - type: 'null'
+        perceivedExertion:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 10
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        exercises:
+          type: array
+          items:
+            "$ref": "#/components/schemas/WorkoutExercise"
+        climbingDetails:
+          anyOf:
+          - "$ref": "#/components/schemas/ClimbingDetails"
+          - type: 'null'
+        climbingAttempts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ClimbingAttempt"
+        cardioSegments:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CardioSegment"
+        revision:
+          type: integer
+          minimum: 1
+    Workout:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - revision
+      - createdAt
+      - updatedAt
+      - type
+      - status
+      - title
+      - workoutDate
+      - exercises
+      - climbingAttempts
+      - cardioSegments
+      properties:
+        type:
+          type: string
+          enum:
+          - strength
+          - climbing
+          - cardio
+          - hiking
+          - recovery
+          - other
+        status:
+          type: string
+          enum:
+          - draft
+          - in_progress
+          - completed
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        workoutDate:
+          type: string
+          format: date
+        startedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finishedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        durationSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        placeId:
+          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        location:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 160
+          - type: 'null'
+        perceivedExertion:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 10
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        exercises:
+          type: array
+          items:
+            "$ref": "#/components/schemas/WorkoutExercise"
+        climbingDetails:
+          anyOf:
+          - "$ref": "#/components/schemas/ClimbingDetails"
+          - type: 'null'
+        climbingAttempts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ClimbingAttempt"
+        cardioSegments:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CardioSegment"
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WorkoutDuplicate:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - workoutDate
+      properties:
+        id:
+          type: string
+          format: uuid
+        workoutDate:
+          type: string
+          format: date
+    RecoveryInput:
+      type: object
+      additionalProperties: false
+      properties:
+        sleepDurationMinutes:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 1440
+          - type: 'null'
+        sleepQuality:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        fatigueLevel:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        muscleSoreness:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        fingerCondition:
+          anyOf:
+          - type: string
+            enum:
+            - normal
+            - fatigued
+            - pain
+          - type: 'null'
+        mood:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+    Recovery:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - date
+      - createdAt
+      - updatedAt
+      properties:
+        sleepDurationMinutes:
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 1440
+          - type: 'null'
+        sleepQuality:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        fatigueLevel:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        muscleSoreness:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        fingerCondition:
+          anyOf:
+          - type: string
+            enum:
+            - normal
+            - fatigued
+            - pain
+          - type: 'null'
+        mood:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 5
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    BodyMetricInput:
+      type: object
+      additionalProperties: false
+      required:
+      - measuredAt
+      - weightKg
+      properties:
+        measuredAt:
+          type: string
+          format: date-time
+        weightKg:
+          type: number
+          minimum: 0
+          exclusiveMinimum: 0
+        waistCm:
+          anyOf:
+          - type: number
+            minimum: 0
+            exclusiveMinimum: 0
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+    BodyMetricUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        measuredAt:
+          type: string
+          format: date-time
+        weightKg:
+          type: number
+          minimum: 0
+          exclusiveMinimum: 0
+        waistCm:
+          anyOf:
+          - type: number
+            minimum: 0
+            exclusiveMinimum: 0
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+    BodyMetric:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - measuredAt
+      - weightKg
+      properties:
+        measuredAt:
+          type: string
+          format: date-time
+        weightKg:
+          type: number
+          minimum: 0
+          exclusiveMinimum: 0
+        waistCm:
+          anyOf:
+          - type: number
+            minimum: 0
+            exclusiveMinimum: 0
+          - type: 'null'
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+        id:
+          type: string
+          format: uuid
+    Overview:
+      type: object
+      additionalProperties: false
+      required:
+      - weekCount
+      - monthCount
+      - workoutsPerWeek
+      - trainingStreakDays
+      - durationSeconds
+      - durationKnownCount
+      - completedWorkingSets
+      - distribution
+      properties:
+        weekCount:
+          type: integer
+          minimum: 0
+        monthCount:
+          type: integer
+          minimum: 0
+        workoutsPerWeek:
+          type: number
+          minimum: 0
+        trainingStreakDays:
+          type: integer
+          minimum: 0
+        durationSeconds:
+          type: integer
+          minimum: 0
+        durationKnownCount:
+          type: integer
+          minimum: 0
+        completedWorkingSets:
+          type: integer
+          minimum: 0
+        distribution:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - type
+            - count
+            properties:
+              type:
+                type: string
+                enum:
+                - strength
+                - climbing
+                - cardio
+                - hiking
+                - recovery
+                - other
+              count:
+                type: integer
+                minimum: 0
+    ExerciseAnalytics:
+      type: object
+      additionalProperties: false
+      required:
+      - exercise
+      - records
+      - items
+      - nextCursor
+      properties:
+        exercise:
+          "$ref": "#/components/schemas/Exercise"
+        records:
+          type: object
+          additionalProperties: false
+          properties:
+            maxWeightKg:
+              anyOf:
+              - type: number
+                minimum: 0
+              - type: 'null'
+            maxRepetitions:
+              anyOf:
+              - type: integer
+                minimum: 0
+              - type: 'null'
+            maxDurationSeconds:
+              anyOf:
+              - type: integer
+                minimum: 0
+              - type: 'null'
+            maxPlatformHeightCm:
+              anyOf:
+              - type: number
+                minimum: 0
+              - type: 'null'
+            maxDistanceMeters:
+              anyOf:
+              - type: number
+                minimum: 0
+              - type: 'null'
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - workoutId
+            - date
+            - sets
+            - volumeKg
+            properties:
+              workoutId:
+                type: string
+                format: uuid
+              date:
+                type: string
+                format: date
+              sets:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/ExerciseSet"
+              volumeKg:
+                anyOf:
+                - type: number
+                  minimum: 0
+                - type: 'null'
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    ClimbingSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - climbingType
+      - gradingSystem
+      - attempts
+      - completed
+      - successRate
+      - highestGrade
+      - gradeDistribution
+      properties:
+        climbingType:
+          type: string
+          enum:
+          - bouldering
+          - auto_belay
+          - top_rope
+          - lead
+        gradingSystem:
+          anyOf:
+          - type: string
+            enum:
+            - french
+            - fontainebleau
+            - v_scale
+            - yds
+          - type: 'null'
+        attempts:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        successRate:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 1
+          - type: 'null'
+        highestGrade:
+          anyOf:
+          - type: string
+          - type: 'null'
+        gradeDistribution:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - grade
+            - attempts
+            - completed
+            properties:
+              grade:
+                type: string
+              attempts:
+                type: integer
+                minimum: 0
+              completed:
+                type: integer
+                minimum: 0
+    ClimbingAnalytics:
+      type: object
+      additionalProperties: false
+      required:
+      - attempts
+      - completed
+      - successRate
+      - groups
+      - items
+      - nextCursor
+      properties:
+        attempts:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        successRate:
+          anyOf:
+          - type: number
+            minimum: 0
+            maximum: 1
+          - type: 'null'
+        groups:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ClimbingSummary"
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - workoutId
+            - date
+            - attempt
+            properties:
+              workoutId:
+                type: string
+                format: uuid
+              date:
+                type: string
+                format: date
+              attempt:
+                "$ref": "#/components/schemas/ClimbingAttempt"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    CardioAnalytics:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - workoutId
+            - date
+            - segment
+            - paceSecondsPerKm
+            properties:
+              workoutId:
+                type: string
+                format: uuid
+              date:
+                type: string
+                format: date
+              segment:
+                "$ref": "#/components/schemas/CardioSegment"
+              paceSecondsPerKm:
+                anyOf:
+                - type: number
+                  minimum: 0
+                - type: 'null'
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    WorkoutPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Workout"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    ExercisePage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Exercise"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    RecoveryPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Recovery"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    BodyMetricPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/BodyMetric"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+    BodyMetricAnalytics:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      - weightChangeKg
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/BodyMetric"
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+        weightChangeKg:
+          anyOf:
+          - type: number
+          - type: 'null'
+    Export:
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - exportedAt
+      - user
+      - workouts
+      - exercises
+      - recovery
+      - bodyMetrics
+      properties:
+        schemaVersion:
+          type: integer
+          minimum: 1
+        exportedAt:
+          type: string
+          format: date-time
+        user:
+          "$ref": "#/components/schemas/User"
+        workouts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Workout"
+        exercises:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Exercise"
+        recovery:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Recovery"
+        bodyMetrics:
+          type: array
+          items:
+            "$ref": "#/components/schemas/BodyMetric"

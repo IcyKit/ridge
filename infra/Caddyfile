@@ -1,0 +1,24 @@
+{$RIDGE_SITE:http://localhost} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	@backend path /api/* /healthz /readyz
+	handle @backend {
+		reverse_proxy backend:8081 {
+			header_up X-Ridge-Client-IP {remote_host}
+		}
+	}
+	handle {
+		root * /srv
+		@shell path / /index.html /sw.js /manifest.webmanifest
+		header @shell Cache-Control "no-cache"
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
