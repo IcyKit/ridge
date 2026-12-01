@@ -17,7 +17,7 @@ test.describe('RIDGE Production E2E', () => {
     await page.getByLabel('Электронная почта').fill(EMAIL);
     await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти' }).click();
-    await expect(page.getByRole('link', { name: 'Обзор' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Обзор' }).first()).toBeVisible();
 
     // 2. Create strength workout
     await page.goto('/workouts/new');
@@ -70,7 +70,7 @@ test.describe('RIDGE Production E2E', () => {
     await expect(page.getByText('E2E Сила и кор')).toBeVisible();
 
     await page.goto('/analytics');
-    await expect(page.getByText('Аналитика и прогресс')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Аналитика и прогресс' })).toBeVisible();
 
     // 9. Mobile 390px layout check (no horizontal overflow)
     await page.setViewportSize({ width: 390, height: 844 });
@@ -88,7 +88,7 @@ test.describe('RIDGE Production E2E', () => {
       await otherPage.getByLabel('Электронная почта').fill(OTHER_EMAIL);
       await otherPage.getByLabel('Пароль', { exact: true }).fill(OTHER_PASSWORD);
       await otherPage.getByRole('button', { name: 'Войти' }).click();
-      await expect(otherPage.getByRole('link', { name: 'Обзор' })).toBeVisible();
+      await expect(otherPage.getByRole('link', { name: 'Обзор' }).first()).toBeVisible();
 
       await otherPage.goto(createdUrl);
       await expect(otherPage.getByText('Тренировка не найдена.')).toBeVisible();
@@ -103,7 +103,7 @@ test.describe('RIDGE Production E2E', () => {
     await page.getByLabel('Электронная почта').fill(EMAIL);
     await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти' }).click();
-    await expect(page.getByRole('link', { name: 'Обзор' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Обзор' }).first()).toBeVisible();
 
     // Climbing flow (2 distinct routes)
     await page.goto('/climbing/new');
