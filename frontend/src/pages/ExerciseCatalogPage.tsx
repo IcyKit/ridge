@@ -1,13 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Check, Edit3, Plus, Search } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { METRIC_LABELS } from '@/entities/labels';
 import { useExerciseCatalog } from '@/features/workouts/useWorkouts';
-import { cn } from '@/lib/utils';
 import { api, errorMessage, result, type Schema } from '@/shared/api/client';
 import { displayDay } from '@/shared/lib/dates';
 
@@ -166,236 +172,245 @@ export const ExerciseCatalogPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-topo-display text-2xl font-extrabold">Каталог упражнений</h1>
-          <p className="text-xs text-[var(--muted-foreground)]">
+          <h1 className="text-2xl font-semibold tracking-tight">Каталог упражнений</h1>
+          <p className="text-sm text-muted-foreground">
             {filtered.length} активных упражнений · настройка метрик и история результатов
           </p>
         </div>
-        <Button onClick={openCreateModal} className="rounded-full">
-          <Plus className="h-4 w-4" />
-          <span>Своё упражнение</span>
+        <Button onClick={openCreateModal} className="min-h-11">
+          <Plus className="size-4 mr-1.5" />
+          Своё упражнение
         </Button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="relative flex-1">
-          <Search className="h-4 w-4 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
+      <div className="space-y-3">
+        <div className="relative max-w-xl">
+          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Поиск по названию или оборудованию..."
-            className="pl-11 rounded-full"
+            className="pl-9 h-11"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {groups.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGroup(g)}
-              className={cn(
-                'h-10 px-3.5 rounded-full text-xs font-semibold border cursor-pointer',
-                group === g
-                  ? 'bg-[#647D6D] text-white border-[#647D6D]'
-                  : 'border-[var(--border)] bg-[var(--card)]'
-              )}
-            >
-              {g}
-            </button>
-          ))}
+
+        <div className="overflow-x-auto pb-1">
+          <ToggleGroup
+            type="single"
+            value={group}
+            onValueChange={(v) => v && setGroup(v)}
+            variant="outline"
+            size="sm"
+            className="flex-nowrap justify-start"
+          >
+            {groups.map((g) => (
+              <ToggleGroupItem key={g} value={g} className="whitespace-nowrap min-h-9 px-3">
+                {g}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-6 space-y-2.5">
-          {filtered.map((ex) => {
-            const active = selectedExercise?.id === ex.id;
-            return (
-              <button
-                key={ex.id}
-                type="button"
-                onClick={() => setSelectedId(ex.id)}
-                className={cn(
-                  'w-full text-left rounded-[18px] border p-4 transition-all cursor-pointer',
-                  active
-                    ? 'border-[#647D6D] bg-[var(--card)] shadow-xs'
-                    : 'border-[var(--border)] bg-[var(--card)]/80 hover:border-[#647D6D]/50'
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-xs">{ex.name}</span>
-                  {ex.ownerUserId && (
-                    <Badge variant="forest" className="rounded-full text-[10px]">
-                      Своё
-                    </Badge>
-                  )}
-                </div>
-                <div className="text-xs text-[var(--muted-foreground)] mt-1">
-                  {(ex.muscleGroups ?? []).join(' · ')}
-                  {ex.equipment?.length ? ` · ${ex.equipment.join(', ')}` : ''}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <ScrollArea className="lg:col-span-6 h-[560px] pr-2">
+          <div className="space-y-2">
+            {filtered.map((ex) => {
+              const active = selectedExercise?.id === ex.id;
+              return (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => setSelectedId(ex.id)}
+                  className={`w-full text-left rounded-lg border p-3.5 transition-colors cursor-pointer space-y-1 ${
+                    active ? 'bg-accent border-foreground/20' : 'bg-card hover:bg-muted/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-sm">{ex.name}</span>
+                    {ex.ownerUserId && <Badge variant="secondary">Своё</Badge>}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {(ex.muscleGroups ?? []).join(' · ')}
+                    {ex.equipment?.length ? ` · ${ex.equipment.join(', ')}` : ''}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </ScrollArea>
 
         <div className="lg:col-span-6 lg:sticky lg:top-20">
           {selectedExercise && (
-            <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-topo-display text-xl font-extrabold">{selectedExercise.name}</h2>
-                  <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                    {(selectedExercise.equipment ?? []).join(', ') || 'Без инвентаря'}
-                  </p>
-                </div>
-                {selectedExercise.ownerUserId && (
-                  <div className="flex gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => openEditModal(selectedExercise)}
-                      aria-label="Редактировать упражнение"
-                      className="rounded-full"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleArchive(selectedExercise)}
-                      aria-label="Архивировать упражнение"
-                      className="rounded-full"
-                    >
-                      <Archive className="h-4 w-4" />
-                    </Button>
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">{selectedExercise.name}</CardTitle>
+                    <CardDescription>
+                      {(selectedExercise.equipment ?? []).join(', ') || 'Без инвентаря'}
+                    </CardDescription>
                   </div>
-                )}
-              </div>
-
-              {selectedExercise.description && (
-                <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
-                  {selectedExercise.description}
-                </p>
-              )}
-
-              {selectedExercise.instructions && (
-                <div className="rounded-2xl bg-[var(--secondary)]/50 p-3.5 text-xs leading-relaxed">
-                  {selectedExercise.instructions}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-1.5">
-                {selectedExercise.measurementConfig.allowed.map((m) => (
-                  <Badge key={m} variant="outline" className="rounded-full text-[11px]">
-                    {METRIC_LABELS[m]}
-                  </Badge>
-                ))}
-              </div>
-
-              <div className="pt-2 border-t border-[var(--border)] space-y-2">
-                <h3 className="font-bold text-xs">История результатов</h3>
-                {historyQuery.isLoading ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">Загрузка...</p>
-                ) : !historyQuery.data?.items?.length ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">
-                    По этому упражнению ещё нет сохранённых подходов.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {historyQuery.data.items.map((item) => (
-                      <div
-                        key={item.workoutId}
-                        className="p-3 rounded-2xl bg-[var(--secondary)]/45 text-xs flex flex-wrap justify-between gap-2"
+                  {selectedExercise.ownerUserId && (
+                    <div className="flex gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => openEditModal(selectedExercise)}
+                        aria-label="Редактировать упражнение"
                       >
-                        <span className="font-mono-tech font-semibold">
-                          {displayDay(item.date, { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </span>
-                        <span className="font-mono-tech text-[var(--muted-foreground)]">
-                          {item.sets
-                            .map((s) =>
-                              [
-                                s.platformHeightCm != null ? `${s.platformHeightCm}см` : null,
-                                s.weightKg != null ? `+${s.weightKg}кг` : null,
-                                s.repetitions != null ? `${s.repetitions}` : null,
-                                s.durationSeconds != null ? `${s.durationSeconds}с` : null,
-                              ]
-                                .filter(Boolean)
-                                .join('×')
-                            )
-                            .join(', ')}
-                        </span>
-                      </div>
-                    ))}
+                        <Edit3 className="size-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => handleArchive(selectedExercise)}
+                        aria-label="Архивировать упражнение"
+                      >
+                        <Archive className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                {selectedExercise.description && (
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {selectedExercise.description}
+                  </p>
+                )}
+
+                {selectedExercise.instructions && (
+                  <div className="rounded-md bg-muted/50 p-3 text-xs leading-relaxed">
+                    {selectedExercise.instructions}
                   </div>
                 )}
-              </div>
-            </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedExercise.measurementConfig.allowed.map((m) => (
+                    <Badge key={m} variant="outline">
+                      {METRIC_LABELS[m]}
+                    </Badge>
+                  ))}
+                </div>
+
+                <Separator />
+
+                <div className="space-y-2">
+                  <h3 className="font-medium text-sm">История результатов</h3>
+                  {historyQuery.isLoading ? (
+                    <p className="text-xs text-muted-foreground">Загрузка...</p>
+                  ) : !historyQuery.data?.items?.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      По этому упражнению ещё нет сохранённых подходов.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {historyQuery.data.items.map((item) => (
+                        <div
+                          key={item.workoutId}
+                          className="p-2.5 rounded-md border text-xs flex flex-wrap justify-between gap-2"
+                        >
+                          <span className="font-medium tabular-nums">
+                            {displayDay(item.date, {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
+                          <span className="text-muted-foreground tabular-nums">
+                            {item.sets
+                              .map((s) =>
+                                [
+                                  s.platformHeightCm != null ? `${s.platformHeightCm}см` : null,
+                                  s.weightKg != null ? `+${s.weightKg}кг` : null,
+                                  s.repetitions != null ? `${s.repetitions}` : null,
+                                  s.durationSeconds != null ? `${s.durationSeconds}с` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join('×')
+                              )
+                              .join(', ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="rounded-[22px] max-w-lg">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="font-topo-display text-xl font-extrabold">
+            <DialogTitle>
               {editingExercise ? 'Редактировать упражнение' : 'Новое упражнение'}
             </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSaveExercise} className="space-y-3.5 mt-3">
+          <form onSubmit={handleSaveExercise} className="space-y-3.5 mt-2">
             {formError && (
-              <div className="rounded-xl border border-[#F2643B]/40 bg-[#F2643B]/10 p-3 text-xs text-[#C8441F] dark:text-[#FF8561]">
-                {formError}
-              </div>
+              <Alert variant="destructive">
+                <AlertDescription>{formError}</AlertDescription>
+              </Alert>
             )}
-            <div>
-              <label className="text-xs font-semibold block mb-1">Название</label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} required className="rounded-full" />
+            <div className="space-y-1.5">
+              <Label>Название</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                className="h-11"
+              />
             </div>
-            <div>
-              <label className="text-xs font-semibold block mb-1">Инвентарь (через запятую)</label>
-              <Input value={equipment} onChange={(e) => setEquipment(e.target.value)} className="rounded-full" />
+            <div className="space-y-1.5">
+              <Label>Инвентарь (через запятую)</Label>
+              <Input
+                value={equipment}
+                onChange={(e) => setEquipment(e.target.value)}
+                className="h-11"
+              />
             </div>
-            <div>
-              <span className="text-xs font-semibold block mb-1.5">Метрики</span>
+            <div className="space-y-2">
+              <Label>Метрики</Label>
               <div className="flex flex-wrap gap-1.5">
                 {SELECTABLE_METRICS.map((m) => {
                   const active = metrics.includes(m);
                   return (
-                    <button
+                    <Button
                       key={m}
                       type="button"
+                      size="sm"
+                      variant={active ? 'default' : 'outline'}
                       onClick={() =>
                         setMetrics((prev) =>
                           prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]
                         )
                       }
-                      className={cn(
-                        'h-9 px-3 rounded-full border text-xs cursor-pointer inline-flex items-center gap-1',
-                        active
-                          ? 'bg-[#647D6D] text-white border-[#647D6D]'
-                          : 'border-[var(--border)]'
-                      )}
+                      className="min-h-9"
                     >
-                      {active && <Check className="h-3 w-3" />}
-                      <span>{METRIC_LABELS[m]}</span>
-                    </button>
+                      {active && <Check className="size-3.5 mr-1" />}
+                      {METRIC_LABELS[m]}
+                    </Button>
                   );
                 })}
               </div>
             </div>
-            <div>
-              <label className="text-xs font-semibold block mb-1">Описание</label>
-              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-2xl" />
+            <div className="space-y-1.5">
+              <Label>Описание</Label>
+              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
             </div>
-            <div>
-              <label className="text-xs font-semibold block mb-1">Техника выполнения</label>
-              <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} className="rounded-2xl" />
+            <div className="space-y-1.5">
+              <Label>Техника выполнения</Label>
+              <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} />
             </div>
-            <Button type="submit" disabled={saving} className="w-full rounded-full">
+            <Button type="submit" disabled={saving} className="w-full min-h-11">
               {saving ? 'Сохранение...' : 'Сохранить'}
             </Button>
           </form>

@@ -3,8 +3,19 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Copy, Edit3, Trash2 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   ASCENT_STYLE_LABELS,
   CARDIO_TYPE_LABELS,
@@ -92,177 +103,250 @@ export const WorkoutDetailsPage: React.FC = () => {
 
   if (workoutQuery.isLoading) {
     return (
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-6 text-xs text-[var(--muted-foreground)]">
-        Загрузка деталей тренировки...
-      </div>
+      <Card className="max-w-4xl mx-auto">
+        <CardContent className="py-8 text-sm text-muted-foreground">
+          Загрузка деталей тренировки...
+        </CardContent>
+      </Card>
     );
   }
 
   if (!w) {
     return (
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-6 space-y-3">
-        <p className="text-xs">Тренировка не найдена.</p>
-        <Link to="/history">
-          <Button variant="outline" className="rounded-full">Вернуться к журналу</Button>
-        </Link>
-      </div>
+      <Card className="max-w-4xl mx-auto">
+        <CardHeader>
+          <CardTitle className="text-base">Тренировка не найдена.</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline">
+            <Link to="/history">Вернуться к журналу</Link>
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 
   const totalSets = w.exercises.reduce((a, e) => a + e.sets.length, 0);
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <Link to="/history">
-            <Button variant="outline" size="icon" className="rounded-full shrink-0">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono-tech text-xs text-[var(--muted-foreground)]">
-                {displayDay(w.workoutDate, { day: 'numeric', month: 'long', year: 'numeric' })}
-              </span>
-              <Badge variant="outline" className="rounded-full">
-                {WORKOUT_TYPE_LABELS[w.type]}
-              </Badge>
-              <Badge variant={w.status === 'completed' ? 'forest' : 'orange'} className="rounded-full">
-                {WORKOUT_STATUS_LABELS[w.status]}
-              </Badge>
-            </div>
-            <h1 className="font-topo-display text-2xl font-extrabold mt-1">{w.title}</h1>
-            <div className="text-xs text-[var(--muted-foreground)] mt-1 flex flex-wrap gap-x-3 gap-y-1">
-              <span>{durationLabel(w.durationSeconds)}</span>
-              {w.location && <span>· {w.location}</span>}
-              {w.exercises.length > 0 && <span>· {w.exercises.length} упр. · {totalSets} подх.</span>}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy} onClick={handleDuplicate} className="rounded-full">
-            <Copy className="h-4 w-4" />
-            <span>Повторить</span>
-          </Button>
-          <Link to={`/workouts/${w.id}/edit`}>
-            <Button className="rounded-full">
-              <Edit3 className="h-4 w-4" />
-              <span>Редактировать</span>
-            </Button>
-          </Link>
-          <Button
-            variant="destructive"
-            size="icon"
-            disabled={busy}
-            onClick={handleDelete}
-            aria-label="Удалить тренировку"
-            className="rounded-full"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {actionError && (
-        <div className="rounded-2xl border border-[#F2643B]/40 bg-[#F2643B]/10 p-3 text-xs text-[#C8441F] dark:text-[#FF8561]">
-          {actionError}
-        </div>
-      )}
-
-      {w.notes && (
-        <div className="rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4 text-xs">
-          {w.notes}
-        </div>
-      )}
-
-      {/* Cardio Segments */}
-      {w.cardioSegments.map((c) => (
-        <div
-          key={c.id}
-          className="rounded-[18px] bg-[#647D6D]/12 border border-[#647D6D]/30 p-4 flex flex-wrap justify-between gap-2 text-xs"
-        >
-          <span className="font-bold">{CARDIO_TYPE_LABELS[c.activityType]}</span>
-          <span className="font-mono-tech text-xs">
-            {durationLabel(c.durationSeconds)}
-            {c.distanceMeters != null && ` · ${(c.distanceMeters / 1000).toFixed(2)} км`}
-            {c.averageSpeedKmh != null && ` · ${c.averageSpeedKmh} км/ч`}
-            {c.inclineValue != null &&
-              ` · Наклон ${c.inclineValue} (${INCLINE_UNIT_LABELS[c.inclineUnit ?? 'unknown']})`}
-            {c.elevationGainMeters != null && ` · +${c.elevationGainMeters} м`}
-            {c.backpackWeightKg != null && ` · Рюкзак ${c.backpackWeightKg} кг`}
-          </span>
-        </div>
-      ))}
-
-      {/* Exercises */}
-      {w.exercises.length > 0 && (
-        <div className="space-y-3">
-          {w.exercises.map((ex, i) => {
-            const def = exercises.find((e) => e.id === ex.exerciseId);
-            return (
-              <div
-                key={ex.id}
-                className="rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5"
-              >
-                <div className="flex justify-between items-center">
-                  <h2 className="font-bold text-base">
-                    {i + 1}. {def?.name ?? ex.exerciseId}
-                  </h2>
-                  <Badge variant="outline" className="rounded-full">
-                    {ex.sets.length} подх.
+    <div className="space-y-4 max-w-4xl mx-auto">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0">
+                <Link to="/history" aria-label="Назад к истории">
+                  <ArrowLeft className="size-4" />
+                </Link>
+              </Button>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{WORKOUT_TYPE_LABELS[w.type]}</Badge>
+                  <Badge variant={w.status === 'completed' ? 'secondary' : 'default'}>
+                    {WORKOUT_STATUS_LABELS[w.status]}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {ex.sets.map((s) => (
-                    <div
-                      key={s.id}
-                      className="px-3 py-2 rounded-xl bg-[var(--secondary)]/60 font-mono-tech text-xs"
-                    >
-                      <span className="text-[var(--muted-foreground)] mr-1.5">#{s.setNumber}</span>
-                      {[
-                        s.platformHeightCm != null ? `${s.platformHeightCm} см` : null,
-                        s.weightKg != null ? `+${s.weightKg} кг` : null,
-                        s.repetitions != null ? `${s.repetitions} повт.` : null,
-                        s.durationSeconds != null ? `${s.durationSeconds} с` : null,
-                        s.distanceMeters != null ? `${s.distanceMeters} м` : null,
-                        s.side !== 'not_applicable' ? SIDE_LABELS[s.side] : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                  ))}
-                </div>
-                {ex.notes && (
-                  <p className="text-xs text-[var(--muted-foreground)] italic">«{ex.notes}»</p>
-                )}
+                <CardTitle className="text-xl">{w.title}</CardTitle>
+                <CardDescription>
+                  {displayDay(w.workoutDate, { day: 'numeric', month: 'long', year: 'numeric' })}
+                  {w.location ? ` · ${w.location}` : ''}
+                </CardDescription>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
 
-      {/* Climbing Attempts */}
-      {w.climbingAttempts.length > 0 && (
-        <div className="rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
-          <h2 className="font-bold text-base">Попытки на маршрутах</h2>
-          {w.climbingAttempts.map((a) => (
-            <div key={a.id} className="flex justify-between items-center py-1.5 text-xs border-b last:border-0 border-[var(--border)]">
-              <div>
-                <strong className="font-mono-tech mr-2">{a.grade ?? '—'}</strong>
-                <span>{a.routeName ?? 'Маршрут'}</span>
-                <span className="text-xs text-[var(--muted-foreground)] ml-2">
-                  ({CLIMBING_TYPE_LABELS[a.climbingType]}
-                  {a.style ? ` · ${ASCENT_STYLE_LABELS[a.style]}` : ''})
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={handleDuplicate}
+                className="min-h-10"
+              >
+                <Copy className="size-4 mr-1.5" />
+                Повторить
+              </Button>
+              <Button asChild size="sm" className="min-h-10">
+                <Link to={`/workouts/${w.id}/edit`}>
+                  <Edit3 className="size-4 mr-1.5" />
+                  Редактировать
+                </Link>
+              </Button>
+              <Button
+                variant="destructive"
+                size="icon"
+                disabled={busy}
+                onClick={handleDelete}
+                aria-label="Удалить тренировку"
+                className="h-10 w-10"
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border p-3 text-sm">
+            <div>
+              <div className="text-xs text-muted-foreground">Длительность</div>
+              <div className="font-medium mt-0.5">{durationLabel(w.durationSeconds)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Упражнений / подходов</div>
+              <div className="font-medium mt-0.5 tabular-nums">
+                {w.exercises.length > 0 ? `${w.exercises.length} упр. · ${totalSets} подх.` : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Кардио-сегменты</div>
+              <div className="font-medium mt-0.5 tabular-nums">{w.cardioSegments.length || '—'}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Оценка нагрузки (RPE)</div>
+              <div className="font-medium mt-0.5">
+                {w.perceivedExertion != null ? `${w.perceivedExertion}/10` : 'Не указано'}
+              </div>
+            </div>
+          </div>
+
+          {actionError && (
+            <Alert variant="destructive">
+              <AlertDescription>{actionError}</AlertDescription>
+            </Alert>
+          )}
+
+          {w.notes && (
+            <div className="rounded-md border p-3 text-sm">
+              <div className="text-xs font-medium text-muted-foreground mb-1">Заметка</div>
+              <p>{w.notes}</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {w.cardioSegments.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Кардио и outdoor-сегменты</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {w.cardioSegments.map((c) => (
+              <div key={c.id} className="rounded-lg border p-3 flex flex-wrap justify-between gap-2 text-sm">
+                <span className="font-medium">{CARDIO_TYPE_LABELS[c.activityType]}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {durationLabel(c.durationSeconds)}
+                  {c.distanceMeters != null && ` · ${(c.distanceMeters / 1000).toFixed(2)} км`}
+                  {c.averageSpeedKmh != null && ` · ${c.averageSpeedKmh} км/ч`}
+                  {c.inclineValue != null &&
+                    ` · Наклон ${c.inclineValue} (${INCLINE_UNIT_LABELS[c.inclineUnit ?? 'unknown']})`}
+                  {c.elevationGainMeters != null && ` · +${c.elevationGainMeters} м`}
+                  {c.backpackWeightKg != null && ` · Рюкзак ${c.backpackWeightKg} кг`}
                 </span>
               </div>
-              <Badge variant={a.result === 'completed' ? 'forest' : 'outline'} className="rounded-full">
-                {a.result === 'completed' ? 'Пройдено' : 'Срыв'}
-              </Badge>
-            </div>
-          ))}
-        </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {w.exercises.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Силовые упражнения</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {w.exercises.map((ex, i) => {
+              const def = exercises.find((e) => e.id === ex.exerciseId);
+              return (
+                <div key={ex.id} className="space-y-2">
+                  {i > 0 && <Separator />}
+                  <div className="flex items-center justify-between pt-2">
+                    <h2 className="font-medium text-sm">
+                      {i + 1}. {def?.name ?? ex.exerciseId}
+                    </h2>
+                    <Badge variant="outline">{ex.sets.length} подх.</Badge>
+                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[70px]">Подход</TableHead>
+                        <TableHead>Результат</TableHead>
+                        <TableHead>Сторона</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {ex.sets.map((s) => (
+                        <TableRow key={s.id}>
+                          <TableCell className="tabular-nums">#{s.setNumber}</TableCell>
+                          <TableCell className="font-medium tabular-nums">
+                            {[
+                              s.platformHeightCm != null ? `${s.platformHeightCm} см` : null,
+                              s.weightKg != null ? `+${s.weightKg} кг` : null,
+                              s.repetitions != null ? `${s.repetitions} повт.` : null,
+                              s.durationSeconds != null ? `${s.durationSeconds} с` : null,
+                              s.distanceMeters != null ? `${s.distanceMeters} м` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {SIDE_LABELS[s.side]}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {ex.notes && (
+                    <div className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                      Заметка: {ex.notes}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {w.climbingAttempts.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Попытки на маршрутах</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Маршрут</TableHead>
+                  <TableHead>Тип</TableHead>
+                  <TableHead>Категория</TableHead>
+                  <TableHead>Результат</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {w.climbingAttempts.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell className="font-medium">{a.routeName ?? 'Маршрут'}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {CLIMBING_TYPE_LABELS[a.climbingType]}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{a.grade ?? '—'}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={a.result === 'completed' ? 'default' : 'secondary'}>
+                        {a.result === 'completed'
+                          ? a.style
+                            ? ASCENT_STYLE_LABELS[a.style]
+                            : 'Пройдено'
+                          : 'Срыв'}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

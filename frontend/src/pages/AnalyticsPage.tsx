@@ -6,32 +6,70 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import { Badge } from '@/components/ui/badge';
-import { Select } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CARDIO_TYPE_LABELS, CLIMBING_TYPE_LABELS, GRADING_SYSTEM_LABELS, WORKOUT_TYPE_LABELS } from '@/entities/labels';
+import {
+  CARDIO_TYPE_LABELS,
+  CLIMBING_TYPE_LABELS,
+  GRADING_SYSTEM_LABELS,
+  WORKOUT_TYPE_LABELS,
+} from '@/entities/labels';
 import { useExerciseCatalog } from '@/features/workouts/useWorkouts';
 import { api, result, type Schema } from '@/shared/api/client';
 import { durationLabel, startOfWeek } from '@/shared/lib/dates';
-
-const CHART_TICK = { fontSize: 11, fill: 'var(--muted-foreground)' };
-const CHART_TOOLTIP_STYLE: React.CSSProperties = {
-  backgroundColor: 'var(--card)',
-  border: '1px solid var(--border)',
-  borderRadius: '12px',
-  fontSize: '12px',
-};
 
 function shortDate(value: string): string {
   const dayPart = value.slice(0, 10);
   const [, month, day] = dayPart.split('-');
   return month && day ? `${day}.${month}` : value.slice(5, 10);
 }
+
+const bodyChartConfig = {
+  weight: { label: 'Вес (кг)', color: 'var(--chart-2)' },
+} satisfies ChartConfig;
+
+const durationChartConfig = {
+  minutes: { label: 'Минуты', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
+
+const rpeChartConfig = {
+  rpe: { label: 'RPE', color: 'var(--chart-4)' },
+} satisfies ChartConfig;
+
+const weeklyChartConfig = {
+  count: { label: 'Тренировок', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
+
+const typeChartConfig = {
+  count: { label: 'Тренировок', color: 'var(--chart-2)' },
+} satisfies ChartConfig;
+
+const sleepChartConfig = {
+  sleep: { label: 'Сон (ч)', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
+
+const exChartConfig = {
+  metric: { label: 'Показатель', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
+
+const climbChartConfig = {
+  attempts: { label: 'Попыток', color: 'var(--chart-3)' },
+  completed: { label: 'Пройдено', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
 
 export const AnalyticsPage: React.FC = () => {
   const catalogQuery = useExerciseCatalog();
@@ -110,12 +148,16 @@ export const AnalyticsPage: React.FC = () => {
       const maxReps = Math.max(0, ...item.sets.map((s) => s.repetitions ?? 0));
       const maxDur = Math.max(0, ...item.sets.map((s) => s.durationSeconds ?? 0));
       const maxH = Math.max(0, ...item.sets.map((s) => s.platformHeightCm ?? 0));
+      const metricKey = exData?.exercise.measurementConfig.allowed.includes('weightKg')
+        ? maxW || null
+        : exData?.exercise.measurementConfig.allowed.includes('durationSeconds')
+          ? maxDur || null
+          : exData?.exercise.measurementConfig.allowed.includes('platformHeightCm')
+            ? maxH || null
+            : maxReps || null;
       return {
         date: shortDate(item.date),
-        weight: maxW || null,
-        reps: maxReps || null,
-        duration: maxDur || null,
-        height: maxH || null,
+        metric: metricKey,
       };
     });
 
@@ -125,7 +167,6 @@ export const AnalyticsPage: React.FC = () => {
     .map((r) => ({
       date: shortDate(r.date),
       sleep: r.sleepDurationMinutes != null ? Number((r.sleepDurationMinutes / 60).toFixed(1)) : null,
-      fatigue: r.fatigueLevel,
     }))
     .filter((r) => r.sleep != null);
 
@@ -142,82 +183,56 @@ export const AnalyticsPage: React.FC = () => {
       .slice()
       .sort((a, b) => a.workoutDate.localeCompare(b.workoutDate));
 
-    const durationByDay = new Map<string, { date: string; minutes: number; labels: string[] }>();
-    const rpeRows: Array<{ date: string; rpe: number; title: string }> = [];
-    const byWeek = new Map<string, { week: string; count: number; minutes: number }>();
+    const durationByDay = new Map<string, { date: string; minutes: number }>();
+    const rpeRows: Array<{ date: string; rpe: number }> = [];
+    const byWeek = new Map<string, { week: string; count: number }>();
 
     for (const w of chrono) {
       if (w.durationSeconds != null) {
         const mins = Math.round(w.durationSeconds / 60);
         const existing = durationByDay.get(w.workoutDate);
-        if (existing) {
-          existing.minutes += mins;
-          existing.labels.push(w.title);
-        } else {
-          durationByDay.set(w.workoutDate, {
-            date: shortDate(w.workoutDate),
-            minutes: mins,
-            labels: [w.title],
-          });
-        }
+        if (existing) existing.minutes += mins;
+        else durationByDay.set(w.workoutDate, { date: shortDate(w.workoutDate), minutes: mins });
       }
-
       if (w.perceivedExertion != null) {
-        rpeRows.push({
-          date: shortDate(w.workoutDate),
-          rpe: Number(w.perceivedExertion.toFixed(1)),
-          title: w.title,
-        });
+        rpeRows.push({ date: shortDate(w.workoutDate), rpe: Number(w.perceivedExertion.toFixed(1)) });
       }
-
       const weekStart = startOfWeek(w.workoutDate);
-      const weekBucket = byWeek.get(weekStart) ?? {
-        week: shortDate(weekStart),
-        count: 0,
-        minutes: 0,
-      };
+      const weekBucket = byWeek.get(weekStart) ?? { week: shortDate(weekStart), count: 0 };
       weekBucket.count += 1;
-      if (w.durationSeconds != null) {
-        weekBucket.minutes += Math.round(w.durationSeconds / 60);
-      }
       byWeek.set(weekStart, weekBucket);
     }
 
-    const durationRows = Array.from(durationByDay.values()).map((d) => ({
-      date: d.date,
-      minutes: d.minutes,
-      title: d.labels.join(', '),
-    }));
-
-    const weeklyRows = Array.from(byWeek.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-12)
-      .map(([, v]) => v);
-
-    const typeRows = (overview?.distribution ?? []).map((d) => ({
-      type: WORKOUT_TYPE_LABELS[d.type],
-      count: d.count,
-    }));
-
-    return { durationRows, rpeRows, weeklyRows, typeRows };
+    return {
+      durationRows: Array.from(durationByDay.values()),
+      rpeRows,
+      weeklyRows: Array.from(byWeek.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-12)
+        .map(([, v]) => v),
+      typeRows: (overview?.distribution ?? []).map((d) => ({
+        type: WORKOUT_TYPE_LABELS[d.type],
+        count: d.count,
+      })),
+    };
   }, [completedWorkoutsQuery.data, overview]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-topo-display text-2xl font-extrabold">Аналитика и прогресс</h1>
-        <p className="text-xs text-[var(--muted-foreground)]">
+        <h1 className="text-2xl font-semibold tracking-tight">Аналитика и прогресс</h1>
+        <p className="text-sm text-muted-foreground">
           Статистика рассчитывается только по фактически сохранённым записям
         </p>
       </div>
 
       <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList className="w-full flex flex-wrap h-auto gap-1 rounded-2xl p-1.5">
-          <TabsTrigger value="overview" className="rounded-full">Обзор</TabsTrigger>
-          <TabsTrigger value="strength" className="rounded-full">Силовая</TabsTrigger>
-          <TabsTrigger value="climbing" className="rounded-full">Скалы</TabsTrigger>
-          <TabsTrigger value="cardio" className="rounded-full">Кардио</TabsTrigger>
-          <TabsTrigger value="body" className="rounded-full">Сон и тело</TabsTrigger>
+        <TabsList className="flex-wrap h-auto">
+          <TabsTrigger value="overview" className="min-h-10">Обзор</TabsTrigger>
+          <TabsTrigger value="strength" className="min-h-10">Силовая</TabsTrigger>
+          <TabsTrigger value="climbing" className="min-h-10">Скалы</TabsTrigger>
+          <TabsTrigger value="cardio" className="min-h-10">Кардио</TabsTrigger>
+          <TabsTrigger value="body" className="min-h-10">Сон и тело</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -225,43 +240,39 @@ export const AnalyticsPage: React.FC = () => {
             <EmptyBox text="Загрузка сводной статистики..." />
           ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <StatCard label="За неделю" val={String(overview.weekCount)} />
                 <StatCard label="За месяц" val={String(overview.monthCount)} />
                 <StatCard label="Серия дней" val={String(overview.trainingStreakDays)} />
                 <StatCard label="Выполнено подходов" val={String(overview.completedWorkingSets)} />
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <ChartCard
                   title="Динамика веса тела (кг)"
                   right={
                     bodyData?.weightChangeKg != null
                       ? `Δ ${bodyData.weightChangeKg > 0 ? `+${bodyData.weightChangeKg}` : bodyData.weightChangeKg} кг`
-                      : bodyChartRows.length > 0
-                        ? `${bodyChartRows[bodyChartRows.length - 1].weight} кг`
-                        : undefined
+                      : undefined
                   }
                   isEmpty={bodyChartRows.length === 0}
                   emptyText="Записей веса пока нет — добавьте первый замер в разделе «Восстановление»."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={bodyChartConfig} className="h-[220px] w-full">
                     <AreaChart data={bodyChartRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={CHART_TICK} />
-                      <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis domain={['dataMin - 1', 'dataMax + 1']} tickLine={false} axisLine={false} width={36} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
                       <Area
                         type="monotone"
                         dataKey="weight"
-                        name="Вес (кг)"
-                        stroke="#647D6D"
-                        fill="#647D6D"
-                        fillOpacity={0.2}
-                        strokeWidth={2.5}
+                        stroke="var(--color-weight)"
+                        fill="var(--color-weight)"
+                        fillOpacity={0.15}
                       />
                     </AreaChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
 
                 <ChartCard
@@ -270,15 +281,15 @@ export const AnalyticsPage: React.FC = () => {
                   isEmpty={overviewCharts.durationRows.length === 0}
                   emptyText="Нет тренировок с указанной длительностью."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={durationChartConfig} className="h-[220px] w-full">
                     <BarChart data={overviewCharts.durationRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={CHART_TICK} />
-                      <YAxis tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Bar dataKey="minutes" name="Минуты" fill="#647D6D" radius={[6, 6, 0, 0]} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis tickLine={false} axisLine={false} width={36} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="minutes" fill="var(--color-minutes)" radius={[4, 4, 0, 0]} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
 
                 <ChartCard
@@ -287,23 +298,21 @@ export const AnalyticsPage: React.FC = () => {
                   isEmpty={overviewCharts.rpeRows.length === 0}
                   emptyText="Оценки RPE ещё не заполнялись."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={rpeChartConfig} className="h-[220px] w-full">
                     <AreaChart data={overviewCharts.rpeRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={CHART_TICK} />
-                      <YAxis domain={[0, 10]} tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis domain={[0, 10]} tickLine={false} axisLine={false} width={28} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
                       <Area
                         type="monotone"
                         dataKey="rpe"
-                        name="RPE"
-                        stroke="#F2643B"
-                        fill="#F2643B"
-                        fillOpacity={0.18}
-                        strokeWidth={2.5}
+                        stroke="var(--color-rpe)"
+                        fill="var(--color-rpe)"
+                        fillOpacity={0.15}
                       />
                     </AreaChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
 
                 <ChartCard
@@ -312,31 +321,31 @@ export const AnalyticsPage: React.FC = () => {
                   isEmpty={overviewCharts.weeklyRows.length === 0}
                   emptyText="Завершённых тренировок пока нет."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={weeklyChartConfig} className="h-[220px] w-full">
                     <BarChart data={overviewCharts.weeklyRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="week" tick={CHART_TICK} />
-                      <YAxis allowDecimals={false} tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Bar dataKey="count" name="Тренировок" fill="var(--foreground)" radius={[6, 6, 0, 0]} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="week" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
 
                 <ChartCard
                   title="Распределение по видам"
                   isEmpty={overviewCharts.typeRows.length === 0}
-                  emptyText="Тренировок пока нет — добавьте первую сессию, чтобы увидеть распределение."
+                  emptyText="Тренировок пока нет — добавьте первую сессию."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={typeChartConfig} className="h-[220px] w-full">
                     <BarChart data={overviewCharts.typeRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="type" tick={CHART_TICK} />
-                      <YAxis allowDecimals={false} tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Bar dataKey="count" name="Тренировок" fill="#F2643B" radius={[6, 6, 0, 0]} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="type" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
 
                 <ChartCard
@@ -344,15 +353,15 @@ export const AnalyticsPage: React.FC = () => {
                   isEmpty={recChartRows.length === 0}
                   emptyText="Нет чек-инов сна — заполните запись в разделе «Восстановление»."
                 >
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ChartContainer config={sleepChartConfig} className="h-[220px] w-full">
                     <BarChart data={recChartRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={CHART_TICK} />
-                      <YAxis domain={[0, 10]} tick={CHART_TICK} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Bar dataKey="sleep" name="Сон (ч)" fill="#647D6D" radius={[6, 6, 0, 0]} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis domain={[0, 10]} tickLine={false} axisLine={false} width={28} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="sleep" fill="var(--color-sleep)" radius={[4, 4, 0, 0]} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </ChartCard>
               </div>
             </>
@@ -360,27 +369,27 @@ export const AnalyticsPage: React.FC = () => {
         </TabsContent>
 
         <TabsContent value="strength" className="space-y-4">
-          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-            <label htmlFor="analytics-ex-select" className="text-xs font-semibold shrink-0">
-              Упражнение:
-            </label>
-            <Select
-              id="analytics-ex-select"
-              value={activeExId}
-              onChange={(e) => setSelectedExId(e.target.value)}
-              wrapperClassName="flex-1"
-            >
-              {exercises.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Card>
+            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <Label htmlFor="analytics-ex-select">Упражнение</Label>
+              <Select value={activeExId} onValueChange={setSelectedExId}>
+                <SelectTrigger id="analytics-ex-select" className="h-11 w-full sm:w-[320px]">
+                  <SelectValue placeholder="Выберите упражнение" />
+                </SelectTrigger>
+                <SelectContent>
+                  {exercises.map((ex) => (
+                    <SelectItem key={ex.id} value={ex.id}>
+                      {ex.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
 
           {exData && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 {exData.records.maxWeightKg != null && (
                   <StatCard label="Макс. доп. вес" val={`${exData.records.maxWeightKg} кг`} />
                 )}
@@ -398,33 +407,28 @@ export const AnalyticsPage: React.FC = () => {
               {exChartRows.length === 0 ? (
                 <EmptyBox text="Недостаточно данных по этому упражнению для построения графика." />
               ) : (
-                <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={exChartRows}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                      <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                      <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderRadius: '12px', fontSize: '12px' }} />
-                      <Area
-                        type="monotone"
-                        dataKey={
-                          exData.exercise.measurementConfig.allowed.includes('weightKg')
-                            ? 'weight'
-                            : exData.exercise.measurementConfig.allowed.includes('durationSeconds')
-                              ? 'duration'
-                              : exData.exercise.measurementConfig.allowed.includes('platformHeightCm')
-                                ? 'height'
-                                : 'reps'
-                        }
-                        name="Показатель"
-                        stroke="#F2643B"
-                        fill="#F2643B"
-                        fillOpacity={0.18}
-                        strokeWidth={2.5}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">{exData.exercise.name}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ChartContainer config={exChartConfig} className="h-[240px] w-full">
+                      <AreaChart data={exChartRows}>
+                        <CartesianGrid vertical={false} />
+                        <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                        <YAxis tickLine={false} axisLine={false} width={36} />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <Area
+                          type="monotone"
+                          dataKey="metric"
+                          stroke="var(--color-metric)"
+                          fill="var(--color-metric)"
+                          fillOpacity={0.15}
+                        />
+                      </AreaChart>
+                    </ChartContainer>
+                  </CardContent>
+                </Card>
               )}
             </>
           )}
@@ -435,7 +439,7 @@ export const AnalyticsPage: React.FC = () => {
             <EmptyBox text="Записей скалолазания пока нет." />
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-4">
                 <StatCard label="Всего попыток" val={String(climbing.attempts)} />
                 <StatCard label="Пройдено" val={String(climbing.completed)} />
                 <StatCard
@@ -444,31 +448,28 @@ export const AnalyticsPage: React.FC = () => {
                 />
               </div>
               {climbing.groups.map((g, i) => (
-                <div key={i} className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-xs">
+                <Card key={i}>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="text-base">
                       {CLIMBING_TYPE_LABELS[g.climbingType]} ·{' '}
                       {g.gradingSystem ? GRADING_SYSTEM_LABELS[g.gradingSystem] : 'Без шкалы'}
-                    </span>
-                    {g.highestGrade && (
-                      <Badge variant="orange" className="rounded-full font-mono-tech">
-                        Макс: {g.highestGrade}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="h-52">
-                    <ResponsiveContainer width="100%" height="100%">
+                    </CardTitle>
+                    {g.highestGrade && <Badge variant="secondary">Макс: {g.highestGrade}</Badge>}
+                  </CardHeader>
+                  <CardContent>
+                    <ChartContainer config={climbChartConfig} className="h-[220px] w-full">
                       <BarChart data={g.gradeDistribution}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="grade" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                        <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                        <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderRadius: '12px', fontSize: '12px' }} />
-                        <Bar dataKey="attempts" name="Попыток" fill="var(--secondary)" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="completed" name="Пройдено" fill="#F2643B" radius={[6, 6, 0, 0]} />
+                        <CartesianGrid vertical={false} />
+                        <XAxis dataKey="grade" tickLine={false} axisLine={false} fontSize={12} />
+                        <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <ChartLegend content={<ChartLegendContent />} />
+                        <Bar dataKey="attempts" fill="var(--color-attempts)" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="completed" fill="var(--color-completed)" radius={[4, 4, 0, 0]} />
                       </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
+                    </ChartContainer>
+                  </CardContent>
+                </Card>
               ))}
             </>
           )}
@@ -478,69 +479,71 @@ export const AnalyticsPage: React.FC = () => {
           {!cardio || cardio.items.length === 0 ? (
             <EmptyBox text="Кардио и outdoor-сегменты ещё не добавлялись." />
           ) : (
-            <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 divide-y divide-[var(--border)] text-xs">
-              {cardio.items.map((c) => (
-                <div key={c.segment.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-xs">{CARDIO_TYPE_LABELS[c.segment.activityType]}</div>
-                    <div className="text-[var(--muted-foreground)] font-mono-tech">{c.date}</div>
+            <Card>
+              <CardContent className="p-4 divide-y text-sm">
+                {cardio.items.map((c) => (
+                  <div key={c.segment.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium">{CARDIO_TYPE_LABELS[c.segment.activityType]}</div>
+                      <div className="text-xs text-muted-foreground tabular-nums">{c.date}</div>
+                    </div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {durationLabel(c.segment.durationSeconds)}
+                      {c.segment.distanceMeters != null &&
+                        ` · ${(c.segment.distanceMeters / 1000).toFixed(2)} км`}
+                      {c.segment.elevationGainMeters != null &&
+                        ` · +${c.segment.elevationGainMeters} м`}
+                    </div>
                   </div>
-                  <div className="font-mono-tech">
-                    {durationLabel(c.segment.durationSeconds)}
-                    {c.segment.distanceMeters != null && ` · ${(c.segment.distanceMeters / 1000).toFixed(2)} км`}
-                    {c.segment.elevationGainMeters != null && ` · +${c.segment.elevationGainMeters} м`}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </CardContent>
+            </Card>
           )}
         </TabsContent>
 
-        <TabsContent value="body" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-2">
-            <div className="flex justify-between items-center">
-              <h2 className="font-bold text-xs">Вес тела (кг)</h2>
-              {bodyData?.weightChangeKg != null && (
-                <span className="font-mono-tech text-xs text-[var(--muted-foreground)]">
-                  Δ {bodyData.weightChangeKg > 0 ? `+${bodyData.weightChangeKg}` : bodyData.weightChangeKg} кг
-                </span>
-              )}
-            </div>
-            {bodyChartRows.length === 0 ? (
-              <EmptyBox text="Нет записей веса." />
-            ) : (
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={bodyChartRows}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                    <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderRadius: '12px', fontSize: '12px' }} />
-                    <Area type="monotone" dataKey="weight" name="Вес (кг)" stroke="#647D6D" fill="#647D6D" fillOpacity={0.2} strokeWidth={2.5} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+        <TabsContent value="body" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <ChartCard
+            title="Вес тела (кг)"
+            right={
+              bodyData?.weightChangeKg != null
+                ? `Δ ${bodyData.weightChangeKg > 0 ? `+${bodyData.weightChangeKg}` : bodyData.weightChangeKg} кг`
+                : undefined
+            }
+            isEmpty={bodyChartRows.length === 0}
+            emptyText="Нет записей веса."
+          >
+            <ChartContainer config={bodyChartConfig} className="h-[220px] w-full">
+              <AreaChart data={bodyChartRows}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis domain={['dataMin - 1', 'dataMax + 1']} tickLine={false} axisLine={false} width={36} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Area
+                  type="monotone"
+                  dataKey="weight"
+                  stroke="var(--color-weight)"
+                  fill="var(--color-weight)"
+                  fillOpacity={0.15}
+                />
+              </AreaChart>
+            </ChartContainer>
+          </ChartCard>
 
-          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-2">
-            <h2 className="font-bold text-xs">Длительность сна (часы)</h2>
-            {recChartRows.length === 0 ? (
-              <EmptyBox text="Нет чек-инов сна." />
-            ) : (
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={recChartRows}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                    <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderRadius: '12px', fontSize: '12px' }} />
-                    <Bar dataKey="sleep" name="Сон (ч)" fill="#647D6D" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+          <ChartCard
+            title="Длительность сна (часы)"
+            isEmpty={recChartRows.length === 0}
+            emptyText="Нет чек-инов сна."
+          >
+            <ChartContainer config={sleepChartConfig} className="h-[220px] w-full">
+              <BarChart data={recChartRows}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis domain={[0, 10]} tickLine={false} axisLine={false} width={28} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="sleep" fill="var(--color-sleep)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ChartContainer>
+          </ChartCard>
         </TabsContent>
       </Tabs>
     </div>
@@ -554,26 +557,26 @@ const ChartCard: React.FC<{
   emptyText: string;
   children: React.ReactNode;
 }> = ({ title, right, isEmpty, emptyText, children }) => (
-  <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-bold text-xs">{title}</h2>
-      {right && (
-        <span className="font-mono-tech text-xs text-[var(--muted-foreground)]">{right}</span>
-      )}
-    </div>
-    {isEmpty ? <EmptyBox text={emptyText} /> : <div className="h-56">{children}</div>}
-  </div>
+  <Card>
+    <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+      <CardTitle className="text-base">{title}</CardTitle>
+      {right && <CardDescription className="tabular-nums">{right}</CardDescription>}
+    </CardHeader>
+    <CardContent>{isEmpty ? <EmptyBox text={emptyText} /> : children}</CardContent>
+  </Card>
 );
 
 const StatCard: React.FC<{ label: string; val: string }> = ({ label, val }) => (
-  <div className="rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4">
-    <div className="text-[11px] text-[var(--muted-foreground)]">{label}</div>
-    <div className="font-mono-tech text-xl font-bold mt-1">{val}</div>
-  </div>
+  <Card>
+    <CardHeader className="pb-2">
+      <CardDescription>{label}</CardDescription>
+      <CardTitle className="text-2xl tabular-nums">{val}</CardTitle>
+    </CardHeader>
+  </Card>
 );
 
 const EmptyBox: React.FC<{ text: string }> = ({ text }) => (
-  <div className="rounded-2xl border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--muted-foreground)]">
+  <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
     {text}
   </div>
 );

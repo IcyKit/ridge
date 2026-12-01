@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Download, LogOut, Moon, Sun } from 'lucide-react';
+import { Download, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { useTheme as useNextTheme } from 'next-themes';
 import { useAuth } from '@/app/auth';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { Label } from '@/components/ui/label';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, errorMessage, result } from '@/shared/api/client';
-import { useTheme, type ThemePreference } from '@/shared/lib/theme';
+import { applyTheme, useTheme, type ThemePreference } from '@/shared/lib/theme';
 
 const CSV_TABLES = [
   { id: 'workouts', label: 'Тренировки (CSV)' },
@@ -18,6 +22,7 @@ const CSV_TABLES = [
 export const SettingsPage: React.FC = () => {
   const { session, setSession, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const { setTheme: setNextTheme } = useNextTheme();
 
   const [displayName, setDisplayName] = useState(session?.user.displayName ?? '');
   const [timezone, setTimezone] = useState(session?.user.timezone ?? 'Europe/Moscow');
@@ -45,120 +50,132 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleThemeChange = (next: ThemePreference) => {
+    setTheme(next);
+    setNextTheme(next);
+    applyTheme(next);
+  };
+
   return (
-    <div className="space-y-5 max-w-3xl mx-auto">
+    <div className="space-y-6 max-w-3xl mx-auto">
       <div>
-        <h1 className="font-topo-display text-2xl font-extrabold">Настройки и экспорт</h1>
-        <p className="text-xs text-[var(--muted-foreground)]">{session?.user.email}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Настройки и экспорт</h1>
+        <p className="text-sm text-muted-foreground">{session?.user.email}</p>
       </div>
 
-      {/* Profile */}
-      <form
-        onSubmit={handleSaveProfile}
-        className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-4"
-      >
-        <h2 className="font-bold text-base">Профиль</h2>
-        {message && <div className="text-xs text-[#647D6D] font-semibold">{message}</div>}
-        {error && <div className="text-xs text-[var(--destructive)]">{error}</div>}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="set-name" className="text-xs font-semibold block mb-1">
-              Имя
-            </label>
-            <Input
-              id="set-name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="rounded-full"
-            />
-          </div>
-          <div>
-            <label htmlFor="set-tz" className="text-xs font-semibold block mb-1">
-              Часовой пояс (IANA)
-            </label>
-            <Input
-              id="set-tz"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="rounded-full font-mono-tech text-xs"
-            />
-          </div>
-        </div>
-        <Button type="submit" disabled={saving} className="rounded-full">
-          {saving ? 'Сохранение...' : 'Сохранить профиль'}
-        </Button>
-      </form>
-
-      {/* Theme */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
-        <h2 className="font-bold text-base">Тема оформления</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {([
-            { id: 'light', label: 'Светлая', icon: Sun },
-            { id: 'dark', label: 'Тёмная', icon: Moon },
-            { id: 'system', label: 'Системная', icon: Sun },
-          ] as { id: ThemePreference; label: string; icon: typeof Sun }[]).map((opt) => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTheme(opt.id)}
-                className={cn(
-                  'h-11 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer',
-                  theme === opt.id
-                    ? 'bg-[#647D6D] text-white border-[#647D6D]'
-                    : 'border-[var(--border)]'
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Export */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
-        <h2 className="font-bold text-base">Экспорт данных</h2>
-        <p className="text-xs text-[var(--muted-foreground)]">
-          Полная выгрузка ваших тренировок, подходов, трасс и замеров с сохранением единиц измерения.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a href="/api/v1/export/json" download>
-            <Button type="button" variant="forest" className="rounded-full">
-              <Download className="h-4 w-4" />
-              <span>Полный архив (JSON)</span>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Профиль</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            {message && (
+              <Alert>
+                <AlertDescription>{message}</AlertDescription>
+              </Alert>
+            )}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="set-name">Имя</Label>
+                <Input
+                  id="set-name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="h-11"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="set-tz">Часовой пояс (IANA)</Label>
+                <Input
+                  id="set-tz"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="h-11"
+                />
+              </div>
+            </div>
+            <Button type="submit" disabled={saving} className="min-h-11">
+              {saving ? 'Сохранение...' : 'Сохранить профиль'}
             </Button>
-          </a>
-          {CSV_TABLES.map((t) => (
-            <a key={t.id} href={`/api/v1/export/csv?table=${t.id}`} download>
-              <Button type="button" variant="outline" className="rounded-full">
-                <Download className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
-              </Button>
-            </a>
-          ))}
-        </div>
-      </div>
+          </form>
+        </CardContent>
+      </Card>
 
-      {/* Logout */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-5 flex items-center justify-between">
-        <div>
-          <div className="font-bold text-xs">Сессия аккаунта</div>
-          <div className="text-xs text-[var(--muted-foreground)]">Завершить сессию на этом устройстве</div>
-        </div>
-        <Button
-          type="button"
-          variant="destructive"
-          onClick={() => void logout().catch((e) => setError(errorMessage(e)))}
-          className="rounded-full"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Выйти</span>
-        </Button>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Тема оформления</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ToggleGroup
+            type="single"
+            value={theme}
+            onValueChange={(v) => v && handleThemeChange(v as ThemePreference)}
+            variant="outline"
+            className="grid grid-cols-3 gap-2 w-full"
+          >
+            <ToggleGroupItem value="light" className="min-h-11 gap-1.5">
+              <Sun className="size-4" />
+              <span>Светлая</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="dark" className="min-h-11 gap-1.5">
+              <Moon className="size-4" />
+              <span>Тёмная</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="system" className="min-h-11 gap-1.5">
+              <Monitor className="size-4" />
+              <span>Системная</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Экспорт данных</CardTitle>
+          <CardDescription>
+            Полная выгрузка ваших тренировок, подходов, трасс и замеров с сохранением единиц измерения.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button asChild className="min-h-10">
+            <a href="/api/v1/export/json" download>
+              <Download className="size-4 mr-1.5" />
+              Полный архив (JSON)
+            </a>
+          </Button>
+          {CSV_TABLES.map((t) => (
+            <Button key={t.id} asChild variant="outline" className="min-h-10">
+              <a href={`/api/v1/export/csv?table=${t.id}`} download>
+                <Download className="size-3.5 mr-1.5" />
+                {t.label}
+              </a>
+            </Button>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <div className="font-medium text-sm">Сессия аккаунта</div>
+            <div className="text-xs text-muted-foreground">Завершить сессию на этом устройстве</div>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => void logout().catch((e) => setError(errorMessage(e)))}
+            className="min-h-11"
+          >
+            <LogOut className="size-4 mr-1.5" />
+            Выйти
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 };

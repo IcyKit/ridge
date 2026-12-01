@@ -1,190 +1,241 @@
 import React from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   Dumbbell,
   HeartPulse,
+  LayoutDashboard,
   Mountain,
   Plus,
   Settings,
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
-import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { useLocalDrafts } from '@/features/workouts/useWorkouts';
 import { useOnline } from '@/shared/lib/offline';
+import { RidgeLogo } from '@/shared/ui/RidgeLogo';
+import { ThemeModeMenu } from '@/shared/ui/ThemeModeMenu';
 
-const DESKTOP_NAV = [
-  { to: '/', label: 'Обзор', icon: Activity, end: true },
-  { to: '/workouts/new', label: 'Тренировка', icon: Dumbbell, end: false },
-  { to: '/climbing/new', label: 'Скалолазание', icon: Mountain, end: false },
-  { to: '/history', label: 'Журнал', icon: CalendarDays, end: false },
-  { to: '/analytics', label: 'Аналитика', icon: BarChart3, end: false },
-  { to: '/recovery', label: 'Восстановление', icon: HeartPulse, end: false },
-];
-
-const MOBILE_NAV = [
-  { to: '/', label: 'Обзор', icon: Activity, end: true },
-  { to: '/workouts/new', label: 'Сессия', icon: Dumbbell, end: false },
-  { to: '/climbing/new', label: 'Скалы', icon: Mountain, end: false },
-  { to: '/history', label: 'Журнал', icon: CalendarDays, end: false },
-  { to: '/recovery', label: 'Ресурс', icon: HeartPulse, end: false },
-];
+function resolvePageTitle(pathname: string): string {
+  if (pathname === '/') return 'Обзор';
+  if (pathname.startsWith('/workouts/new')) return 'Новая тренировка';
+  if (pathname.startsWith('/climbing/new')) return 'Скалолазание';
+  if (pathname.endsWith('/edit')) return 'Редактирование тренировки';
+  if (pathname.startsWith('/workouts/')) return 'Детали тренировки';
+  if (pathname.startsWith('/history')) return 'История тренировок';
+  if (pathname.startsWith('/exercises')) return 'Каталог упражнений';
+  if (pathname.startsWith('/recovery')) return 'Восстановление и тело';
+  if (pathname.startsWith('/analytics')) return 'Аналитика и прогресс';
+  if (pathname.startsWith('/settings')) return 'Настройки и экспорт';
+  return 'RIDGE';
+}
 
 export const AppShell: React.FC = () => {
   const { session } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const online = useOnline();
+  const localDraftsQuery = useLocalDrafts();
+  const dirtyCount = (localDraftsQuery.data ?? []).filter((d) => d.dirty).length;
   const offlineReadOnly = Boolean(session && !session.csrfToken);
 
+  const journalNav = [
+    { to: '/', label: 'Обзор', icon: LayoutDashboard, end: true },
+    {
+      to: '/workouts/new',
+      label: 'Тренировка',
+      icon: Dumbbell,
+      end: false,
+      badge: dirtyCount > 0 ? String(dirtyCount) : undefined,
+    },
+    { to: '/climbing/new', label: 'Скалолазание', icon: Mountain, end: false },
+    { to: '/history', label: 'Журнал', icon: CalendarDays, end: false },
+  ];
+
+  const analysisNav = [
+    { to: '/exercises', label: 'Упражнения', icon: BookOpen, end: false },
+    { to: '/recovery', label: 'Восстановление', icon: HeartPulse, end: false },
+    { to: '/analytics', label: 'Аналитика', icon: BarChart3, end: false },
+    { to: '/settings', label: 'Настройки', icon: Settings, end: false },
+  ];
+
   return (
-    <div className="font-topo-sans min-h-screen w-full bg-[#F2F1EC] dark:bg-[#141514] text-[var(--foreground)] flex flex-col">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 px-3 sm:px-6 pt-2.5 pb-2 bg-[#F2F1EC]/92 dark:bg-[#141514]/92 backdrop-blur-md border-b border-[var(--border)]">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
-          <Link
-            to="/"
-            className="flex items-center gap-2.5 bg-[var(--card)] border border-[var(--border)] px-3.5 py-1.5 rounded-2xl shadow-xs shrink-0"
-          >
-            <div className="h-7 w-7 rounded-[6px] border border-[var(--border)] bg-[var(--background)] flex items-center justify-center shrink-0">
-              <svg viewBox="0 0 28 28" className="h-4 w-4" fill="none" aria-hidden="true">
-                <path
-                  d="M3 21L10.5 9.5L15 16L19.5 7.5L25 21"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="square"
-                />
-                <circle cx="19.5" cy="7.5" r="2.3" fill="#F2643B" />
-              </svg>
-            </div>
-            <span className="font-topo-display font-extrabold tracking-[0.18em] text-base leading-none pr-0.5">
-              RIDGE
-            </span>
+    <SidebarProvider>
+      <Sidebar collapsible="icon">
+        <SidebarHeader className="p-3">
+          <Link to="/" className="px-1 block">
+            <RidgeLogo showTagline />
           </Link>
+        </SidebarHeader>
+        <Separator />
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>Журнал тренировок</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {journalNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.end
+                    ? location.pathname === item.to
+                    : location.pathname.startsWith(item.to);
+                  return (
+                    <SidebarMenuItem key={item.to}>
+                      <SidebarMenuButton asChild isActive={active} tooltip={item.label} className="min-h-10">
+                        <NavLink to={item.to} end={item.end}>
+                          <Icon className="size-4" />
+                          <span className="flex-1">{item.label}</span>
+                          {item.badge && (
+                            <Badge variant="secondary" className="ml-auto text-xs">
+                              {item.badge}
+                            </Badge>
+                          )}
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
 
-          {/* Desktop Centered Floating Pill Navigation */}
-          <nav
-            aria-label="Основная навигация"
-            className="hidden lg:flex items-center gap-1 p-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-xs"
-          >
-            {DESKTOP_NAV.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    cn(
-                      'px-3 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all',
-                      isActive
-                        ? 'bg-[#647D6D] text-white shadow-xs'
-                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                    )
-                  }
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
+          <SidebarGroup>
+            <SidebarGroupLabel>База и анализ</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {analysisNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = location.pathname.startsWith(item.to);
+                  return (
+                    <SidebarMenuItem key={item.to}>
+                      <SidebarMenuButton asChild isActive={active} tooltip={item.label} className="min-h-10">
+                        <NavLink to={item.to}>
+                          <Icon className="size-4" />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
 
-          {/* Right Utility & Quick Action */}
-          <div className="flex items-center gap-1.5">
+        <SidebarFooter className="p-3">
+          <div className="px-2 py-2 rounded-md border bg-card text-xs space-y-0.5">
+            <div className="font-medium text-foreground truncate">
+              {session?.user.displayName || 'Атлет'}
+            </div>
+            <div className="text-muted-foreground truncate">{session?.user.email}</div>
+          </div>
+        </SidebarFooter>
+      </Sidebar>
+
+      <SidebarInset>
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background px-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <SidebarTrigger className="h-10 w-10" />
+            <Separator orientation="vertical" className="h-5" />
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  <Link to="/" className="text-muted-foreground hover:text-foreground text-sm">
+                    RIDGE
+                  </Link>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="truncate font-medium">
+                    {resolvePageTitle(location.pathname)}
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             {(!online || offlineReadOnly) && (
-              <span
+              <Badge
+                variant="outline"
                 title="Офлайн-режим: черновики сохраняются локально"
-                className="h-10 px-2.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1.5"
+                className="gap-1.5 h-9 px-2.5"
               >
-                <WifiOff className="h-3.5 w-3.5" />
+                <WifiOff className="size-3.5" />
                 <span className="hidden sm:inline">Офлайн</span>
-              </span>
+              </Badge>
             )}
 
-            <NavLink
-              to="/analytics"
-              aria-label="Аналитика"
-              className={({ isActive }) =>
-                cn(
-                  'lg:hidden h-10 w-10 rounded-full border border-[var(--border)] bg-[var(--card)] flex items-center justify-center',
-                  isActive && 'border-[#647D6D] text-[#647D6D]'
-                )
-              }
-            >
-              <BarChart3 className="h-4 w-4" />
-            </NavLink>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" className="min-h-10 gap-1.5">
+                  <Plus className="size-4" />
+                  <span className="hidden sm:inline">Новая запись</span>
+                  <ChevronDown className="size-3.5 opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => navigate('/workouts/new?type=strength')}>
+                  <Dumbbell className="size-4 mr-2" />
+                  Силовая тренировка
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/climbing/new')}>
+                  <Mountain className="size-4 mr-2" />
+                  Сессия скалолазания
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/workouts/new?type=cardio')}>
+                  <Activity className="size-4 mr-2" />
+                  Кардио / бег
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/workouts/new?type=hiking')}>
+                  <Mountain className="size-4 mr-2" />
+                  Треккинг / выход на природу
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-            <NavLink
-              to="/exercises"
-              aria-label="Каталог упражнений"
-              title="Каталог упражнений"
-              className={({ isActive }) =>
-                cn(
-                  'h-10 w-10 rounded-full border border-[var(--border)] bg-[var(--card)] flex items-center justify-center hover:border-[#647D6D]',
-                  isActive && 'border-[#647D6D] text-[#647D6D]'
-                )
-              }
-            >
-              <BookOpen className="h-4 w-4" />
-            </NavLink>
-
-            <NavLink
-              to="/settings"
-              aria-label="Настройки"
-              title="Настройки и экспорт"
-              className={({ isActive }) =>
-                cn(
-                  'h-10 w-10 rounded-full border border-[var(--border)] bg-[var(--card)] flex items-center justify-center hover:border-[#647D6D]',
-                  isActive && 'border-[#647D6D] text-[#647D6D]'
-                )
-              }
-            >
-              <Settings className="h-4 w-4" />
-            </NavLink>
-
-            <Link
-              to="/workouts/new"
-              className="h-10 px-3.5 rounded-full bg-[#F2643B] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95"
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Запись</span>
-            </Link>
+            <ThemeModeMenu />
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6 lg:pb-12">
-        <Outlet />
-      </main>
-
-      {/* Docked Mobile Bottom Bar */}
-      <nav
-        aria-label="Мобильная навигация"
-        className="lg:hidden sticky bottom-0 z-30 border-t border-[var(--border)] bg-[var(--card)]/96 backdrop-blur-md px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1"
-      >
-        {MOBILE_NAV.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex flex-col items-center justify-center py-1.5 rounded-xl min-h-[48px] transition-colors',
-                  isActive ? 'bg-[#647D6D] text-white' : 'text-[var(--muted-foreground)]'
-                )
-              }
-            >
-              <Icon className="h-4 w-4" />
-              <span className="text-[10px] font-medium mt-0.5">{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
-    </div>
+        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto space-y-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <Outlet />
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 };

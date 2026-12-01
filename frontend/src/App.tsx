@@ -1,8 +1,11 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from 'next-themes';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppShell } from './app/AppShell';
-import { AuthProvider, useAuth } from './app/auth';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExerciseCatalogPage } from './pages/ExerciseCatalogPage';
@@ -12,8 +15,9 @@ import { RecoveryPage } from './pages/RecoveryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutDetailsPage } from './pages/WorkoutDetailsPage';
 import { WorkoutEditorPage } from './pages/WorkoutEditorPage';
-import { DesignReviewPage } from './prototypes/design-review/DesignReviewPage';
-import { applyTheme, getStoredTheme } from './shared/lib/theme';
+import { AppShell } from './app/AppShell';
+import { AuthProvider, useAuth } from './app/auth';
+import { getStoredTheme } from './shared/lib/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,7 +33,7 @@ const AuthenticatedApp: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F2F1EC] dark:bg-[#141514] flex items-center justify-center text-xs text-[var(--muted-foreground)]">
+      <div className="min-h-screen bg-background text-muted-foreground flex items-center justify-center text-sm">
         Загрузка RIDGE...
       </div>
     );
@@ -37,16 +41,18 @@ const AuthenticatedApp: React.FC = () => {
 
   if (error && session === undefined) {
     return (
-      <div className="min-h-screen bg-[#F2F1EC] dark:bg-[#141514] flex items-center justify-center p-4">
-        <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-6 max-w-sm text-center space-y-3">
-          <p className="text-xs font-semibold">Не удалось связаться с сервером</p>
-          <button
-            onClick={reload}
-            className="h-10 px-5 rounded-full bg-[#F2643B] text-white text-xs font-semibold cursor-pointer"
-          >
-            Повторить
-          </button>
-        </div>
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="max-w-sm w-full">
+          <CardHeader className="text-center">
+            <CardTitle className="text-base">Не удалось связаться с сервером</CardTitle>
+            <CardDescription>Проверьте подключение к сети или состояние API.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex justify-center">
+            <Button onClick={reload} className="min-h-11">
+              Повторить
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -80,26 +86,24 @@ const AuthenticatedApp: React.FC = () => {
 };
 
 export function App() {
-  useEffect(() => {
-    applyTheme(getStoredTheme());
-  }, []);
-
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/design-review" element={<DesignReviewPage />} />
-          <Route
-            path="/*"
-            element={
-              <AuthProvider>
-                <AuthenticatedApp />
-              </AuthProvider>
-            }
-          />
-        </Routes>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme={getStoredTheme()}
+      enableSystem
+      disableTransitionOnChange
+    >
+      <TooltipProvider>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <AuthProvider>
+              <AuthenticatedApp />
+            </AuthProvider>
+          </BrowserRouter>
+          <Toaster />
+        </QueryClientProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   );
 }
 

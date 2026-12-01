@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Dumbbell,
   Flag,
   Minus,
   Plus,
@@ -18,9 +19,14 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { SIDE_LABELS, WORKOUT_TYPE_LABELS } from '@/entities/labels';
 import { ClimbingEditorSection } from '@/features/climbing/ClimbingEditorSection';
 import { CardioSegmentList } from '@/features/workouts/CardioSegmentList';
@@ -33,7 +39,6 @@ import {
   useExerciseCatalog,
   useInvalidateWorkouts,
 } from '@/features/workouts/useWorkouts';
-import { cn } from '@/lib/utils';
 import { api, errorMessage, result, type Schema } from '@/shared/api/client';
 import { readDraft, useOnline } from '@/shared/lib/offline';
 
@@ -86,7 +91,6 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
-  // Hydrate from IndexedDB draft first (survives reload/offline), then server record if newer/clean
   useEffect(() => {
     const targetKey = id ?? `new-${initialType}`;
     if (!owner || hydratedKey === targetKey) return;
@@ -312,7 +316,6 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     };
     setDraft(nextPayload);
 
-    // Always store locally first so data is safe on offline or errors
     if (owner) {
       await saveDraftLocally(owner, nextPayload, revision, pendingCreate);
     }
@@ -343,146 +346,167 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
 
   if (id && remoteQuery.isLoading && !draft.title) {
     return (
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-6 text-xs text-[var(--muted-foreground)]">
-        Загрузка тренировки...
-      </div>
+      <Card className="max-w-4xl mx-auto">
+        <CardContent className="py-8 text-sm text-muted-foreground">
+          Загрузка тренировки...
+        </CardContent>
+      </Card>
     );
   }
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
-      {/* Header Metadata */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
-            <Select
-              aria-label="Тип тренировки"
-              value={draft.type}
-              onChange={(e) =>
-                mutateDraft((prev) => ({
-                  ...prev,
-                  type: e.target.value as Schema['Workout']['type'],
-                }))
-              }
-              wrapperClassName="w-full min-w-0 sm:w-auto"
-              className="h-11 sm:h-9 text-xs font-semibold pr-9"
-            >
-              {(Object.keys(WORKOUT_TYPE_LABELS) as Schema['Workout']['type'][]).map((t) => (
-                <option key={t} value={t}>
-                  {WORKOUT_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </Select>
-            <Input
-              aria-label="Дата тренировки"
-              type="date"
-              value={draft.workoutDate}
-              onChange={(e) => mutateDraft((prev) => ({ ...prev, workoutDate: e.target.value }))}
-              className="h-11 sm:h-9 min-w-0 w-full sm:w-auto rounded-full font-mono-tech text-xs"
-            />
-            {!online && (
-              <Badge variant="demo" className="col-span-2 w-fit rounded-full sm:col-span-1">
-                <WifiOff className="h-3 w-3" /> Офлайн-режим
-              </Badge>
-            )}
+    <div className="space-y-6 max-w-4xl mx-auto pb-16 sm:pb-6">
+      <Card>
+        <CardHeader className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={draft.type}
+                onValueChange={(v) =>
+                  mutateDraft((prev) => ({
+                    ...prev,
+                    type: v as Schema['Workout']['type'],
+                  }))
+                }
+              >
+                <SelectTrigger className="h-10 w-[160px]" aria-label="Тип тренировки">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(WORKOUT_TYPE_LABELS) as Schema['Workout']['type'][]).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {WORKOUT_TYPE_LABELS[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Input
+                aria-label="Дата тренировки"
+                type="date"
+                value={draft.workoutDate}
+                onChange={(e) => mutateDraft((prev) => ({ ...prev, workoutDate: e.target.value }))}
+                className="h-10 w-auto tabular-nums"
+              />
+
+              {!online && (
+                <Badge variant="outline" className="gap-1">
+                  <WifiOff className="size-3" /> Офлайн-режим
+                </Badge>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => persist('draft')}
+                className="min-h-10"
+              >
+                {online ? <Save className="size-4 mr-1.5" /> : <RefreshCw className="size-4 mr-1.5" />}
+                <span>Черновик</span>
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => persist('completed')}
+                className="min-h-10"
+              >
+                <Flag className="size-4 mr-1.5" />
+                <span>Завершить</span>
+              </Button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex gap-2">
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="workout-title">Название тренировки</Label>
+              <Input
+                id="workout-title"
+                value={draft.title}
+                onChange={(e) => mutateDraft((prev) => ({ ...prev, title: e.target.value }))}
+                placeholder="Название тренировки"
+                aria-label="Название тренировки"
+                className="h-11 text-base font-medium"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="workout-location">Место</Label>
+                <Input
+                  id="workout-location"
+                  value={draft.location ?? ''}
+                  onChange={(e) =>
+                    mutateDraft((prev) => ({
+                      ...prev,
+                      location: e.target.value || null,
+                      placeId: null,
+                    }))
+                  }
+                  placeholder="Место (зал, скалодром, парк)"
+                  aria-label="Место"
+                  className="h-11"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="workout-duration">Длительность (мин, опционально)</Label>
+                <Input
+                  id="workout-duration"
+                  inputMode="numeric"
+                  value={draft.durationSeconds != null ? Math.round(draft.durationSeconds / 60) : ''}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    mutateDraft((prev) => ({
+                      ...prev,
+                      durationSeconds: v ? Math.max(0, Math.round(Number(v) * 60)) : null,
+                    }));
+                  }}
+                  placeholder="Общая длительность (мин, опционально)"
+                  aria-label="Длительность в минутах"
+                  className="h-11 tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {statusNotice && (
+        <Alert>
+          <AlertDescription>{statusNotice}</AlertDescription>
+        </Alert>
+      )}
+
+      {errorNotice && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{errorNotice}</AlertDescription>
+        </Alert>
+      )}
+
+      {undoSnapshot && (
+        <Alert>
+          <AlertDescription className="flex items-center justify-between gap-3">
+            <span>
+              Упражнение <strong>«{undoSnapshot.name}»</strong> удалено из тренировки
+            </span>
             <Button
               type="button"
               variant="outline"
-              disabled={saving}
-              onClick={() => persist('draft')}
-              className="rounded-full"
+              size="sm"
+              onClick={() => {
+                mutateDraft((prev) => ({ ...prev, exercises: undoSnapshot.list }));
+                setUndoSnapshot(null);
+              }}
             >
-              {online ? <Save className="h-4 w-4" /> : <RefreshCw className="h-4 w-4" />}
-              <span>Черновик</span>
+              <Undo2 className="size-3.5 mr-1" />
+              Отменить
             </Button>
-            <Button
-              type="button"
-              variant="forest"
-              disabled={saving}
-              onClick={() => persist('completed')}
-              className="rounded-full"
-            >
-              <Flag className="h-4 w-4" />
-              <span>Завершить</span>
-            </Button>
-          </div>
-        </div>
-
-        <Input
-          value={draft.title}
-          onChange={(e) => mutateDraft((prev) => ({ ...prev, title: e.target.value }))}
-          placeholder="Название тренировки"
-          aria-label="Название тренировки"
-          className="font-topo-display text-xl sm:text-2xl font-extrabold border-transparent px-0 h-auto rounded-none focus-visible:ring-0"
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <Input
-              value={draft.location ?? ''}
-              onChange={(e) =>
-                mutateDraft((prev) => ({ ...prev, location: e.target.value || null, placeId: null }))
-              }
-              placeholder="Место (зал, скалодром, парк)"
-              aria-label="Место"
-              className="rounded-full text-xs h-10"
-            />
-          </div>
-          <Input
-            inputMode="numeric"
-            value={draft.durationSeconds != null ? Math.round(draft.durationSeconds / 60) : ''}
-            onChange={(e) => {
-              const v = e.target.value.trim();
-              mutateDraft((prev) => ({
-                ...prev,
-                durationSeconds: v ? Math.max(0, Math.round(Number(v) * 60)) : null,
-              }));
-            }}
-            placeholder="Общая длительность (мин, опционально)"
-            aria-label="Длительность в минутах"
-            className="rounded-full text-xs h-10 font-mono-tech"
-          />
-        </div>
-      </div>
-
-      {statusNotice && (
-        <div className="rounded-2xl border border-[#647D6D]/40 bg-[#647D6D]/12 px-4 py-3 text-xs">
-          {statusNotice}
-        </div>
-      )}
-      {errorNotice && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-[#F2643B]/45 bg-[#F2643B]/10 px-4 py-3 text-xs text-[#C8441F] dark:text-[#FF8561]"
-        >
-          {errorNotice}
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Undo Exercise Removal Banner */}
-      {undoSnapshot && (
-        <div className="rounded-2xl border border-[#F2643B]/40 bg-[var(--card)] px-4 py-3 flex items-center justify-between gap-3 text-xs">
-          <span>
-            Упражнение <strong>«{undoSnapshot.name}»</strong> удалено из тренировки
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              mutateDraft((prev) => ({ ...prev, exercises: undoSnapshot.list }));
-              setUndoSnapshot(null);
-            }}
-            className="inline-flex items-center gap-1 font-semibold text-[#F2643B] hover:underline cursor-pointer"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            <span>Отменить</span>
-          </button>
-        </div>
-      )}
-
-      {/* Climbing Section when climbing */}
       {draft.type === 'climbing' && (
         <ClimbingEditorSection
           attempts={draft.climbingAttempts}
@@ -496,38 +520,34 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
         />
       )}
 
-      {/* Strength Exercises Vertical Accordion */}
       {draft.type !== 'climbing' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-topo-display text-base font-bold">
-              Упражнения ({draft.exercises.length})
-            </h2>
-            <Button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              className="rounded-full"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Добавить упражнение</span>
+            <h2 className="text-lg font-semibold">Упражнения ({draft.exercises.length})</h2>
+            <Button type="button" onClick={() => setPickerOpen(true)} className="min-h-11">
+              <Plus className="size-4 mr-1.5" />
+              Добавить упражнение
             </Button>
           </div>
 
           {draft.exercises.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-[var(--border)] bg-[var(--card)] p-6 text-center space-y-3">
-              <p className="text-xs text-[var(--muted-foreground)]">
-                Добавьте упражнения из каталога или выберите кардио-сегмент ниже.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPickerOpen(true)}
-                className="rounded-full"
-              >
-                <Plus className="h-4 w-4 text-[#F2643B]" />
-                <span>Открыть каталог</span>
-              </Button>
-            </div>
+            <Card>
+              <CardContent className="py-10 text-center space-y-3">
+                <Dumbbell className="size-8 mx-auto text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  Добавьте упражнения из каталога или выберите кардио-сегмент ниже.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPickerOpen(true)}
+                  className="min-h-11"
+                >
+                  <Plus className="size-4 mr-1.5" />
+                  Открыть каталог
+                </Button>
+              </CardContent>
+            </Card>
           ) : (
             draft.exercises.map((row, idx) => {
               const def = exercises.find((e) => e.id === row.exerciseId);
@@ -539,164 +559,156 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
               const isUnilateral = def?.measurementConfig.sideMode === 'unilateral';
 
               return (
-                <div
-                  key={row.id}
-                  className={cn(
-                    'rounded-[20px] border bg-[var(--card)] transition-all overflow-hidden',
-                    isExpanded ? 'border-[#647D6D]/55 shadow-sm' : 'border-[var(--border)]'
-                  )}
-                >
-                  <div className="p-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
-                      className="flex-1 min-w-0 text-left flex items-center gap-3 cursor-pointer"
-                    >
-                      <span
-                        className={cn(
-                          'h-9 w-9 rounded-full flex items-center justify-center font-mono-tech text-xs font-bold shrink-0',
-                          allDone
-                            ? 'bg-[#647D6D] text-white'
-                            : isExpanded
-                              ? 'bg-[var(--foreground)] text-[var(--background)]'
-                              : 'bg-[var(--secondary)] text-[var(--muted-foreground)]'
-                        )}
+                <Card key={row.id}>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
+                        className="flex-1 min-w-0 text-left space-y-1 cursor-pointer"
                       >
-                        {allDone ? <Check className="h-4 w-4" /> : `0${idx + 1}`}
-                      </span>
-                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-topo-display text-base sm:text-lg font-bold leading-snug">
-                            {def?.name ?? 'Упражнение'}
-                          </h3>
-                          <Badge
-                            variant={allDone ? 'forest' : 'outline'}
-                            className="rounded-full font-mono-tech text-[10px]"
-                          >
+                          <Badge variant={allDone ? 'default' : 'outline'} className="tabular-nums">
+                            #{idx + 1}
+                          </Badge>
+                          <CardTitle className="text-base">{def?.name ?? 'Упражнение'}</CardTitle>
+                          <Badge variant={allDone ? 'secondary' : 'outline'} className="tabular-nums">
                             {doneCount}/{row.sets.length}
                           </Badge>
                         </div>
                         <PreviousPerformanceHint exerciseId={row.exerciseId} />
-                      </div>
-                    </button>
+                      </button>
 
-                    {/* Top-right Delete + Reorder + Expand */}
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {idx > 0 && (
-                        <button
+                      <div className="flex items-center gap-1 shrink-0">
+                        {idx > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 hidden sm:inline-flex"
+                            onClick={() => moveExercise(idx, -1)}
+                            aria-label="Переместить вверх"
+                          >
+                            <ArrowUp className="size-4" />
+                          </Button>
+                        )}
+                        {idx < draft.exercises.length - 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 hidden sm:inline-flex"
+                            onClick={() => moveExercise(idx, 1)}
+                            aria-label="Переместить вниз"
+                          >
+                            <ArrowDown className="size-4" />
+                          </Button>
+                        )}
+                        <Button
                           type="button"
-                          onClick={() => moveExercise(idx, -1)}
-                          aria-label="Переместить вверх"
-                          className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--secondary)] cursor-pointer hidden sm:flex"
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 text-destructive"
+                          onClick={() => handleDeleteExercise(row, def?.name ?? 'Упражнение', idx)}
+                          aria-label={`Удалить упражнение ${def?.name ?? ''}`}
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      {idx < draft.exercises.length - 1 && (
-                        <button
+                          <Trash2 className="size-4" />
+                        </Button>
+                        <Button
                           type="button"
-                          onClick={() => moveExercise(idx, 1)}
-                          aria-label="Переместить вниз"
-                          className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--secondary)] cursor-pointer hidden sm:flex"
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10"
+                          onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
+                          aria-label={isExpanded ? 'Свернуть' : 'Раскрыть'}
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExercise(row, def?.name ?? 'Упражнение', idx)}
-                        aria-label={`Удалить упражнение ${def?.name ?? ''}`}
-                        title="Удалить упражнение из тренировки"
-                        className="h-10 w-10 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--secondary)] cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
-                        aria-label={isExpanded ? 'Свернуть' : 'Раскрыть'}
-                        className="h-10 w-10 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--secondary)] cursor-pointer"
-                      >
-                        {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                      </button>
+                          {isExpanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  </CardHeader>
 
                   {isExpanded && (
-                    <div className="px-3.5 pb-4 sm:px-5 sm:pb-5 pt-2 space-y-3 border-t border-[var(--border)]">
+                    <CardContent className="space-y-3 pt-0">
                       {row.sets.map((s) => (
                         <div
                           key={s.id}
-                          className={cn(
-                            'p-3 sm:p-3.5 rounded-2xl border space-y-2.5 transition-all',
-                            s.isCompleted
-                              ? 'bg-[#647D6D]/12 border-[#647D6D]/45'
-                              : 'bg-[var(--background)]/75 border-[var(--border)]'
-                          )}
+                          className={`rounded-lg border p-3 space-y-3 ${
+                            s.isCompleted ? 'bg-muted/50' : 'bg-card'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <button
+                            <div className="flex items-center gap-2">
+                              <Button
                                 type="button"
-                                onClick={() => updateSet(row.id, s.id, { isCompleted: !s.isCompleted })}
+                                size="icon"
+                                variant={s.isCompleted ? 'default' : 'outline'}
+                                onClick={() =>
+                                  updateSet(row.id, s.id, { isCompleted: !s.isCompleted })
+                                }
                                 aria-label="Отметить подход выполненным"
-                                className={cn(
-                                  'h-11 w-11 rounded-full flex items-center justify-center font-mono-tech text-xs font-bold cursor-pointer shrink-0',
-                                  s.isCompleted
-                                    ? 'bg-[#647D6D] text-white'
-                                    : 'border-2 border-[#F2643B] text-[#F2643B] hover:bg-[#F2643B] hover:text-white'
-                                )}
+                                className="h-11 w-11 shrink-0"
                               >
-                                {s.isCompleted ? <Check className="h-5 w-5" /> : s.setNumber}
-                              </button>
-                              <span className="text-xs font-medium text-[var(--muted-foreground)]">
+                                {s.isCompleted ? <Check className="size-4" /> : s.setNumber}
+                              </Button>
+                              <span className="text-xs font-medium text-muted-foreground">
                                 Подход {s.setNumber}
                               </span>
                               {(isUnilateral || allowed.includes('side')) && (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() => updateSet(row.id, s.id, { side: cycleSide(s.side) })}
-                                  className="h-9 px-3 rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-semibold cursor-pointer"
+                                  className="h-9"
                                 >
                                   {SIDE_LABELS[s.side]}
-                                </button>
+                                </Button>
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5">
-                              <button
+                            <div className="flex items-center gap-1">
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10"
                                 onClick={() => duplicateSet(row.id, s)}
                                 aria-label="Дублировать подход"
-                                className="h-10 w-10 rounded-full border border-[var(--border)] bg-[var(--card)] flex items-center justify-center hover:bg-[var(--secondary)] cursor-pointer"
                               >
-                                <Copy className="h-3.5 w-3.5" />
-                              </button>
+                                <Copy className="size-4" />
+                              </Button>
                               {row.sets.length > 1 && (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-10 w-10 text-destructive"
                                   onClick={() => removeSet(row.id, s.id)}
                                   aria-label="Удалить подход"
-                                  className="h-10 w-10 rounded-full border border-[var(--border)] bg-[var(--card)] flex items-center justify-center hover:text-[var(--destructive)] cursor-pointer"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                  <Trash2 className="size-4" />
+                                </Button>
                               )}
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {allowed.includes('platformHeightCm') && (
                               <MetricStepperInput
+                                id={`${s.id}-height`}
                                 label="Высота (см)"
                                 value={s.platformHeightCm ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'platformHeightCm', -5, 5)}
                                 onPlus={() => bumpSetNumber(row.id, s, 'platformHeightCm', 5, 5)}
-                                onChange={(val) => updateSet(row.id, s.id, { platformHeightCm: val })}
+                                onChange={(val) =>
+                                  updateSet(row.id, s.id, { platformHeightCm: val })
+                                }
                               />
                             )}
                             {allowed.includes('weightKg') && (
                               <MetricStepperInput
+                                id={`${s.id}-weight`}
                                 label="Доп. вес (кг)"
                                 value={s.weightKg ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'weightKg', -2.5, 0)}
@@ -706,6 +718,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                             )}
                             {allowed.includes('repetitions') && (
                               <MetricStepperInput
+                                id={`${s.id}-reps`}
                                 label="Повторы"
                                 value={s.repetitions ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'repetitions', -1, 1)}
@@ -715,15 +728,19 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                             )}
                             {allowed.includes('durationSeconds') && (
                               <MetricStepperInput
+                                id={`${s.id}-dur`}
                                 label="Время (сек)"
                                 value={s.durationSeconds ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'durationSeconds', -5, 1)}
                                 onPlus={() => bumpSetNumber(row.id, s, 'durationSeconds', 5, 1)}
-                                onChange={(val) => updateSet(row.id, s.id, { durationSeconds: val })}
+                                onChange={(val) =>
+                                  updateSet(row.id, s.id, { durationSeconds: val })
+                                }
                               />
                             )}
                             {allowed.includes('distanceMeters') && (
                               <MetricStepperInput
+                                id={`${s.id}-dist`}
                                 label="Дистанция (м)"
                                 value={s.distanceMeters ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'distanceMeters', -5, 1)}
@@ -740,19 +757,20 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           type="button"
                           variant="outline"
                           onClick={() => addSet(row.id)}
-                          className="rounded-full w-full sm:w-auto"
+                          className="min-h-11 w-full sm:w-auto"
                         >
-                          <Plus className="h-4 w-4 text-[#F2643B]" />
-                          <span>Добавить подход</span>
+                          <Plus className="size-4 mr-1.5" />
+                          Добавить подход
                         </Button>
                         {nextRow && (
                           <Button
                             type="button"
+                            variant="secondary"
                             onClick={() => setExpandedRowId(nextRow.id)}
-                            className="rounded-full w-full sm:w-auto"
+                            className="min-h-11 w-full sm:w-auto"
                           >
-                            <span>Следующее упражнение</span>
-                            <ArrowDown className="h-4 w-4" />
+                            Следующее упражнение
+                            <ArrowDown className="size-4 ml-1.5" />
                           </Button>
                         )}
                       </div>
@@ -768,18 +786,17 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           }))
                         }
                         placeholder="Заметка по технике и ощущениям..."
-                        className="rounded-2xl min-h-[52px] text-xs"
+                        rows={2}
                       />
-                    </div>
+                    </CardContent>
                   )}
-                </div>
+                </Card>
               );
             })
           )}
         </div>
       )}
 
-      {/* Cardio Segments */}
       {draft.type !== 'climbing' && (
         <CardioSegmentList
           segments={draft.cardioSegments}
@@ -790,21 +807,22 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
         />
       )}
 
-      {/* General Workout Notes */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-2">
-        <label htmlFor="workout-notes" className="text-xs font-semibold block">
-          Заметка к тренировке
-        </label>
-        <Textarea
-          id="workout-notes"
-          value={draft.notes ?? ''}
-          onChange={(e) =>
-            mutateDraft((prev) => ({ ...prev, notes: e.target.value || null }))
-          }
-          placeholder="Самочувствие, условия, общий комментарий..."
-          className="rounded-2xl min-h-[60px]"
-        />
-      </div>
+      <Card>
+        <CardHeader className="pb-2">
+          <Label htmlFor="workout-notes">Заметка к тренировке</Label>
+        </CardHeader>
+        <CardContent>
+          <Textarea
+            id="workout-notes"
+            value={draft.notes ?? ''}
+            onChange={(e) =>
+              mutateDraft((prev) => ({ ...prev, notes: e.target.value || null }))
+            }
+            placeholder="Самочувствие, условия, общий комментарий..."
+            rows={2}
+          />
+        </CardContent>
+      </Card>
 
       <ExercisePickerDialog
         open={pickerOpen}
@@ -847,13 +865,14 @@ const PreviousPerformanceHint: React.FC<{ exerciseId: string }> = ({ exerciseId 
 
   if (!summary) return null;
   return (
-    <div className="text-xs font-mono-tech text-[#647D6D] mt-0.5 truncate">
-      Пред ({last.date}): {summary}
-    </div>
+    <CardDescription className="text-xs truncate">
+      Прошлый раз ({last.date}): {summary}
+    </CardDescription>
   );
 };
 
 interface MetricStepperInputProps {
+  id: string;
   label: string;
   value: number | '';
   onMinus: () => void;
@@ -862,27 +881,31 @@ interface MetricStepperInputProps {
 }
 
 const MetricStepperInput: React.FC<MetricStepperInputProps> = ({
+  id,
   label,
   value,
   onMinus,
   onPlus,
   onChange,
 }) => (
-  <div className="flex items-center justify-between rounded-full border border-[var(--border)] bg-[var(--card)] h-11 px-1.5">
-    <button
-      type="button"
-      onClick={onMinus}
-      aria-label={`Уменьшить ${label}`}
-      className="h-9 w-10 rounded-full flex items-center justify-center hover:bg-[var(--secondary)] cursor-pointer shrink-0"
-    >
-      <Minus className="h-4 w-4" />
-    </button>
-    <div className="flex flex-col items-center justify-center flex-1 min-w-0">
-      <span className="text-[9px] uppercase tracking-wider text-[var(--muted-foreground)] leading-none">
-        {label}
-      </span>
-      <input
-        aria-label={label}
+  <div className="space-y-1">
+    <Label htmlFor={id} className="text-xs">
+      {label}
+    </Label>
+    <div className="flex items-center gap-1.5">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        onClick={onMinus}
+        aria-label={`Уменьшить ${label}`}
+        className="h-11 w-11 shrink-0"
+      >
+        <Minus className="size-4" />
+      </Button>
+      <Input
+        id={id}
+        type="text"
         inputMode="decimal"
         value={value}
         onChange={(e) => {
@@ -894,16 +917,18 @@ const MetricStepperInput: React.FC<MetricStepperInputProps> = ({
           const n = Number(raw.replace(',', '.'));
           if (Number.isFinite(n)) onChange(n);
         }}
-        className="w-20 text-center bg-transparent font-mono-tech text-xs font-bold outline-none mt-0.5"
+        className="h-11 text-center font-medium tabular-nums"
       />
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        onClick={onPlus}
+        aria-label={`Увеличить ${label}`}
+        className="h-11 w-11 shrink-0"
+      >
+        <Plus className="size-4" />
+      </Button>
     </div>
-    <button
-      type="button"
-      onClick={onPlus}
-      aria-label={`Увеличить ${label}`}
-      className="h-9 w-10 rounded-full flex items-center justify-center hover:bg-[var(--secondary)] cursor-pointer shrink-0"
-    >
-      <Plus className="h-4 w-4" />
-    </button>
   </div>
 );

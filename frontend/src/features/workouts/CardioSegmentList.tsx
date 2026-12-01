@@ -1,7 +1,13 @@
 import React from 'react';
-import { Plus, Timer, Trash2 } from 'lucide-react';
+import { Footprints, Plus, Trash2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { CARDIO_TYPE_LABELS } from '@/entities/labels';
 import type { Schema } from '@/shared/api/client';
 
@@ -53,234 +59,236 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
 
   const numOrNull = (raw: string): number | null => {
     if (!raw.trim()) return null;
-    const n = Number(raw);
+    const n = Number(raw.replace(',', '.'));
     return Number.isFinite(n) ? n : null;
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="font-topo-display text-base font-bold flex items-center gap-2">
-          <Timer className="h-4 w-4 text-[#647D6D]" />
-          <span>Кардио и outdoor-сегменты</span>
-        </h2>
-        <Button type="button" variant="outline" size="sm" onClick={addSegment} className="rounded-full">
-          <Plus className="h-3.5 w-3.5 text-[#F2643B]" />
-          <span>Добавить сегмент</span>
-        </Button>
-      </div>
-
-      {segments.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--card)]/70 p-4 text-xs text-[var(--muted-foreground)]">
-          Кардио-сегменты не добавлены (опционально для разминки, бега, велосипеда или треккинга).
-        </div>
-      )}
-
-      {segments.map((seg, idx) => {
-        const durationMins = seg.durationSeconds != null ? Math.round((seg.durationSeconds / 60) * 10) / 10 : '';
-        const distanceKm = seg.distanceMeters != null ? Math.round((seg.distanceMeters / 1000) * 100) / 100 : '';
-
-        return (
-          <div
-            key={seg.id}
-            className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-1">
-                <span className="h-8 w-8 rounded-full bg-[var(--secondary)] font-mono-tech text-xs font-bold flex items-center justify-center">
-                  {idx + 1}
-                </span>
-                <Select
-                  aria-label="Тип кардио-активности"
-                  value={seg.activityType}
-                  onChange={(e) =>
-                    updateSegment(seg.id, {
-                      activityType: e.target.value as Schema['CardioSegment']['activityType'],
-                    })
-                  }
-                  wrapperClassName="flex-1 max-w-xs"
-                  className="h-10 text-xs font-semibold"
-                >
-                  {(Object.keys(CARDIO_TYPE_LABELS) as Schema['CardioSegment']['activityType'][]).map(
-                    (k) => (
-                      <option key={k} value={k}>
-                        {CARDIO_TYPE_LABELS[k]}
-                      </option>
-                    )
-                  )}
-                </Select>
-              </div>
-              <button
-                type="button"
-                onClick={() => removeSegment(seg.id)}
-                aria-label="Удалить кардио-сегмент"
-                className="h-10 w-10 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--secondary)] cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                  Длительность (мин)
-                </label>
-                <Input
-                  inputMode="decimal"
-                  value={durationMins}
-                  onChange={(e) => {
-                    const mins = numOrNull(e.target.value);
-                    updateSegment(seg.id, {
-                      durationSeconds: mins != null ? Math.round(mins * 60) : null,
-                    });
-                  }}
-                  placeholder="Напр. 8"
-                  className="rounded-full font-mono-tech"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                  Дистанция (км)
-                </label>
-                <Input
-                  inputMode="decimal"
-                  value={distanceKm}
-                  onChange={(e) => {
-                    const km = numOrNull(e.target.value);
-                    updateSegment(seg.id, {
-                      distanceMeters: km != null ? Math.round(km * 1000) : null,
-                    });
-                  }}
-                  placeholder="Напр. 5.2"
-                  className="rounded-full font-mono-tech"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                  Скорость (км/ч)
-                </label>
-                <Input
-                  inputMode="decimal"
-                  value={seg.averageSpeedKmh ?? ''}
-                  onChange={(e) =>
-                    updateSegment(seg.id, { averageSpeedKmh: numOrNull(e.target.value) })
-                  }
-                  placeholder="Напр. 5.5"
-                  className="rounded-full font-mono-tech"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                  Наклон
-                </label>
-                <div className="flex gap-1">
-                  <Input
-                    inputMode="decimal"
-                    value={seg.inclineValue ?? ''}
-                    onChange={(e) =>
-                      updateSegment(seg.id, { inclineValue: numOrNull(e.target.value) })
-                    }
-                    placeholder="5"
-                    className="rounded-full font-mono-tech"
-                  />
-                  <Select
-                    aria-label="Единица наклона"
-                    value={seg.inclineUnit ?? 'unknown'}
-                    onChange={(e) =>
-                      updateSegment(seg.id, {
-                        inclineUnit: e.target.value as Schema['CardioSegment']['inclineUnit'],
-                      })
-                    }
-                    className="pl-3 pr-8 text-xs w-20"
-                  >
-                    <option value="percent">%</option>
-                    <option value="degrees">°</option>
-                    <option value="unknown">?</option>
-                  </Select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                  Набор высоты (м)
-                </label>
-                <Input
-                  inputMode="numeric"
-                  value={seg.elevationGainMeters ?? ''}
-                  onChange={(e) =>
-                    updateSegment(seg.id, { elevationGainMeters: numOrNull(e.target.value) })
-                  }
-                  placeholder="Напр. 640"
-                  className="rounded-full font-mono-tech"
-                />
-              </div>
-
-              {seg.activityType === 'hiking' ? (
-                <div>
-                  <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                    Вес рюкзака (кг)
-                  </label>
-                  <Input
-                    inputMode="decimal"
-                    value={seg.backpackWeightKg ?? ''}
-                    onChange={(e) =>
-                      updateSegment(seg.id, { backpackWeightKg: numOrNull(e.target.value) })
-                    }
-                    placeholder="Напр. 6.5"
-                    className="rounded-full font-mono-tech"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-                    Средний пульс (уд/м)
-                  </label>
-                  <Input
-                    inputMode="numeric"
-                    value={seg.averageHeartRate ?? ''}
-                    onChange={(e) =>
-                      updateSegment(seg.id, { averageHeartRate: numOrNull(e.target.value) })
-                    }
-                    placeholder="Опционально"
-                    className="rounded-full font-mono-tech"
-                  />
-                </div>
-              )}
-            </div>
-
-            {seg.activityType === 'treadmill_walk' && (
-              <div className="flex flex-wrap gap-3 text-xs pt-1">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(seg.autoDistance)}
-                    onChange={(e) => updateSegment(seg.id, { autoDistance: e.target.checked })}
-                  />
-                  <span>Оценить дистанцию по скорости</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(seg.autoElevation)}
-                    onChange={(e) => updateSegment(seg.id, { autoElevation: e.target.checked })}
-                  />
-                  <span>Оценить подъём по наклону</span>
-                </label>
-              </div>
-            )}
-
-            <Textarea
-              value={seg.notes ?? ''}
-              onChange={(e) => updateSegment(seg.id, { notes: e.target.value || null })}
-              placeholder="Заметка по сегменту (опционально)..."
-              className="rounded-2xl min-h-[48px] text-xs"
-            />
+    <Card>
+      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Footprints className="size-4 text-muted-foreground" />
+          <div>
+            <CardTitle className="text-base">Кардио и outdoor-сегменты</CardTitle>
+            <CardDescription>
+              Опционально для разминки на дорожке, бега, велосипеда или треккинга
+            </CardDescription>
           </div>
-        );
-      })}
-    </div>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={addSegment} className="min-h-10">
+          <Plus className="size-4 mr-1.5" />
+          Добавить сегмент
+        </Button>
+      </CardHeader>
+
+      <CardContent className="space-y-3">
+        {segments.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+            Кардио-сегменты не добавлены.
+          </div>
+        ) : (
+          segments.map((seg, idx) => {
+            const durationMins =
+              seg.durationSeconds != null ? Math.round((seg.durationSeconds / 60) * 10) / 10 : '';
+            const distanceKm =
+              seg.distanceMeters != null ? Math.round((seg.distanceMeters / 1000) * 100) / 100 : '';
+
+            return (
+              <div key={seg.id} className="rounded-lg border p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <Badge variant="outline" className="tabular-nums">
+                      #{idx + 1}
+                    </Badge>
+                    <Select
+                      value={seg.activityType}
+                      onValueChange={(v) =>
+                        updateSegment(seg.id, {
+                          activityType: v as Schema['CardioSegment']['activityType'],
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-10 max-w-xs" aria-label="Тип кардио-активности">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(
+                          Object.keys(CARDIO_TYPE_LABELS) as Schema['CardioSegment']['activityType'][]
+                        ).map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {CARDIO_TYPE_LABELS[k]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeSegment(seg.id)}
+                    aria-label="Удалить кардио-сегмент"
+                    className="h-10 w-10 text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Длительность (мин)</Label>
+                    <Input
+                      inputMode="decimal"
+                      value={durationMins}
+                      onChange={(e) => {
+                        const mins = numOrNull(e.target.value);
+                        updateSegment(seg.id, {
+                          durationSeconds: mins != null ? Math.round(mins * 60) : null,
+                        });
+                      }}
+                      placeholder="Напр. 8"
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Дистанция (км)</Label>
+                    <Input
+                      inputMode="decimal"
+                      value={distanceKm}
+                      onChange={(e) => {
+                        const km = numOrNull(e.target.value);
+                        updateSegment(seg.id, {
+                          distanceMeters: km != null ? Math.round(km * 1000) : null,
+                        });
+                      }}
+                      placeholder="Напр. 5.2"
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Скорость (км/ч)</Label>
+                    <Input
+                      inputMode="decimal"
+                      value={seg.averageSpeedKmh ?? ''}
+                      onChange={(e) =>
+                        updateSegment(seg.id, { averageSpeedKmh: numOrNull(e.target.value) })
+                      }
+                      placeholder="Напр. 5.5"
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Наклон</Label>
+                    <div className="flex gap-1.5">
+                      <Input
+                        inputMode="decimal"
+                        value={seg.inclineValue ?? ''}
+                        onChange={(e) =>
+                          updateSegment(seg.id, { inclineValue: numOrNull(e.target.value) })
+                        }
+                        placeholder="5"
+                        className="h-10 tabular-nums"
+                      />
+                      <Select
+                        value={seg.inclineUnit ?? 'unknown'}
+                        onValueChange={(v) =>
+                          updateSegment(seg.id, {
+                            inclineUnit: v as Schema['CardioSegment']['inclineUnit'],
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-10 w-20" aria-label="Единица наклона">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="percent">%</SelectItem>
+                          <SelectItem value="degrees">°</SelectItem>
+                          <SelectItem value="unknown">?</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Набор высоты (м)</Label>
+                    <Input
+                      inputMode="numeric"
+                      value={seg.elevationGainMeters ?? ''}
+                      onChange={(e) =>
+                        updateSegment(seg.id, { elevationGainMeters: numOrNull(e.target.value) })
+                      }
+                      placeholder="Напр. 640"
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+
+                  {seg.activityType === 'hiking' ? (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Вес рюкзака (кг)</Label>
+                      <Input
+                        inputMode="decimal"
+                        value={seg.backpackWeightKg ?? ''}
+                        onChange={(e) =>
+                          updateSegment(seg.id, { backpackWeightKg: numOrNull(e.target.value) })
+                        }
+                        placeholder="Напр. 6.5"
+                        className="h-10 tabular-nums"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Средний пульс (уд/м)</Label>
+                      <Input
+                        inputMode="numeric"
+                        value={seg.averageHeartRate ?? ''}
+                        onChange={(e) =>
+                          updateSegment(seg.id, { averageHeartRate: numOrNull(e.target.value) })
+                        }
+                        placeholder="Опционально"
+                        className="h-10 tabular-nums"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {seg.activityType === 'treadmill_walk' && (
+                  <div className="flex flex-wrap gap-4 text-xs pt-1">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <Checkbox
+                        checked={Boolean(seg.autoDistance)}
+                        onCheckedChange={(checked) =>
+                          updateSegment(seg.id, { autoDistance: Boolean(checked) })
+                        }
+                      />
+                      <span>Оценить дистанцию по скорости</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <Checkbox
+                        checked={Boolean(seg.autoElevation)}
+                        onCheckedChange={(checked) =>
+                          updateSegment(seg.id, { autoElevation: Boolean(checked) })
+                        }
+                      />
+                      <span>Оценить подъём по наклону</span>
+                    </label>
+                  </div>
+                )}
+
+                <Textarea
+                  value={seg.notes ?? ''}
+                  onChange={(e) => updateSegment(seg.id, { notes: e.target.value || null })}
+                  placeholder="Заметка по сегменту (опционально)..."
+                  rows={1}
+                  className="min-h-10 resize-none text-xs"
+                />
+              </div>
+            );
+          })
+        )}
+      </CardContent>
+    </Card>
   );
 };

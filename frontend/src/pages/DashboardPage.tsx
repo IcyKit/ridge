@@ -2,18 +2,41 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowUpRight,
-  Dumbbell,
-  Footprints,
+  ArrowRight,
+  Copy,
   HeartPulse,
   Mountain,
   Play,
   Plus,
   RefreshCw,
 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useAuth } from '@/app/auth';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { FINGER_CONDITION_LABELS, WORKOUT_TYPE_LABELS } from '@/entities/labels';
 import {
   syncWorkoutToServer,
@@ -21,16 +44,17 @@ import {
   useLocalDrafts,
 } from '@/features/workouts/useWorkouts';
 import { cn } from '@/lib/utils';
-import { api, errorMessage, result, type Schema } from '@/shared/api/client';
+import { api, errorMessage, result } from '@/shared/api/client';
 import { addDays, displayDay, durationLabel, localDay, startOfWeek } from '@/shared/lib/dates';
 
 const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-function barColorClass(type: Schema['Workout']['type']): string {
-  if (type === 'climbing') return 'bg-[#F2643B]';
-  if (type === 'strength') return 'bg-[var(--foreground)]';
-  return 'bg-[#647D6D]';
-}
+const weekChartConfig = {
+  workouts: {
+    label: 'Тренировок',
+    color: 'var(--chart-1)',
+  },
+} satisfies ChartConfig;
 
 export const DashboardPage: React.FC = () => {
   const { session } = useAuth();
@@ -97,381 +121,342 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const handleDuplicate = async (workoutId: string) => {
+    try {
+      const copy = result(
+        await api.POST('/api/v1/workouts/{id}/duplicate', {
+          params: { path: { id: workoutId } },
+          body: { id: crypto.randomUUID(), workoutDate: today },
+        })
+      );
+      invalidate();
+      navigate(`/workouts/${copy.id}/edit`);
+    } catch {
+      // Errors surface in workout details if needed
+    }
+  };
+
   const recent = recentWorkoutsQuery.data?.items ?? [];
   const activeRemoteDraft = recent.find((w) => w.status === 'in_progress' || w.status === 'draft');
   const activeLocalDraft = dirtyDrafts[0];
   const weekItems = weekWorkoutsQuery.data?.items ?? [];
   const overview = overviewQuery.data;
 
-  const weekDays = DAY_SHORT.map((label, idx) => {
+  const weekChartData = DAY_SHORT.map((day, idx) => {
     const date = addDays(weekStart, idx);
     const matches = weekItems.filter((w) => w.workoutDate === date);
-    const totalMinutes = matches.reduce(
-      (acc, w) => acc + (w.durationSeconds ? Math.round(w.durationSeconds / 60) : 45),
-      0
-    );
-    const knownMinutes = matches.reduce(
-      (acc, w) => acc + (w.durationSeconds ? Math.round(w.durationSeconds / 60) : 0),
-      0
-    );
     return {
-      label,
-      date,
-      isToday: date === today,
-      count: matches.length,
-      minutes: matches.length > 0 ? totalMinutes : 0,
-      knownMinutes,
-      workouts: matches,
+      day,
+      workouts: matches.length,
     };
   });
 
   return (
-    <div className="space-y-5">
-      {/* Unsynced Offline Drafts Banner */}
-      {dirtyDrafts.length > 0 && (
-        <div className="rounded-[20px] border border-amber-500/40 bg-amber-500/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="font-bold text-xs">
-              Несинхронизированные локальные черновики ({dirtyDrafts.length})
-            </div>
-            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              Сохранены на этом устройстве. Нажмите «Синхронизировать» при наличии сети.
-            </p>
-            {syncError && <p className="text-xs text-[var(--destructive)] mt-1">{syncError}</p>}
-          </div>
-          <Button
-            type="button"
-            variant="forest"
-            disabled={syncing || !navigator.onLine}
-            onClick={handleSyncAll}
-            className="rounded-full shrink-0"
-          >
-            <RefreshCw className={cn('h-4 w-4', syncing && 'animate-spin')} />
-            <span>{syncing ? 'Синхронизация...' : 'Синхронизировать'}</span>
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-sm text-muted-foreground">
+            {displayDay(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {session?.user.displayName ? `Обзор · ${session.user.displayName}` : 'Рабочий обзор'}
+          </h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild className="min-h-11">
+            <Link to="/workouts/new?type=strength">
+              <Plus className="size-4 mr-1.5" />
+              Силовая
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to="/climbing/new">
+              <Mountain className="size-4 mr-1.5" />
+              Скалолазание
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to="/recovery">
+              <HeartPulse className="size-4 mr-1.5" />
+              Чек-ин
+            </Link>
           </Button>
         </div>
+      </div>
+
+      {dirtyDrafts.length > 0 && (
+        <Alert>
+          <RefreshCw className={cn('size-4', syncing && 'animate-spin')} />
+          <AlertTitle>
+            Несинхронизированные локальные черновики ({dirtyDrafts.length})
+          </AlertTitle>
+          <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
+            <div className="space-y-1">
+              <p>Сохранены на этом устройстве. Синхронизируйте при появлении сети.</p>
+              {syncError && <p className="text-destructive">{syncError}</p>}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={syncing || !navigator.onLine}
+              onClick={handleSyncAll}
+              className="min-h-10 shrink-0"
+            >
+              {syncing ? 'Синхронизация...' : 'Синхронизировать'}
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Monolith Forest Hero Card */}
-      <div className="rounded-[20px] bg-[#647D6D] text-white p-5 sm:p-7 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-          <div className="space-y-2">
-            <div className="text-xs font-mono-tech uppercase tracking-[0.14em] text-white/80">
-              {displayDay(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            </div>
-            <h1 className="font-topo-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {session?.user.displayName ? `Привет, ${session.user.displayName}` : 'RIDGE — Дневник'}
-            </h1>
-            {activeLocalDraft ? (
-              <p className="text-xs text-white/90">
-                Локальный черновик:{' '}
-                <strong>
-                  {activeLocalDraft.input.title || WORKOUT_TYPE_LABELS[activeLocalDraft.input.type]}
-                </strong>
-              </p>
-            ) : activeRemoteDraft ? (
-              <p className="text-xs text-white/90">
-                Незавершённая сессия:{' '}
-                <strong>{activeRemoteDraft.title || WORKOUT_TYPE_LABELS[activeRemoteDraft.type]}</strong>
-              </p>
-            ) : (
-              <p className="text-xs text-white/85">
-                {overview
-                  ? `За эту неделю: ${overview.weekCount} трен. · За месяц: ${overview.monthCount}`
-                  : 'Готов к новой тренировочной сессии.'}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
-            <Link
-              to="/recovery"
-              className="h-12 px-5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <HeartPulse className="h-4 w-4" />
-              <span>Чек-ин</span>
-            </Link>
-            {activeLocalDraft ? (
-              <Link
-                to={`/workouts/${activeLocalDraft.input.id}/edit`}
-                className="h-12 px-6 rounded-full bg-[#F2643B] hover:opacity-95 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-md"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Продолжить черновик</span>
-              </Link>
-            ) : activeRemoteDraft ? (
-              <Link
-                to={`/workouts/${activeRemoteDraft.id}/edit`}
-                className="h-12 px-6 rounded-full bg-[#F2643B] hover:opacity-95 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-md"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Продолжить сессию</span>
-              </Link>
-            ) : (
-              <Link
-                to="/workouts/new"
-                className="h-12 px-6 rounded-full bg-[#F2643B] hover:opacity-95 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-md"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Начать тренировку</span>
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Weekly Activity Bars */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="font-bold text-base">Активность текущей недели</h2>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              {displayDay(weekStart)} — {displayDay(weekEnd)}
-            </p>
-          </div>
-          {overview && (
-            <Badge variant="outline" className="rounded-full font-mono-tech">
-              {overview.weekCount} трен.
-            </Badge>
-          )}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 pt-2">
-          {weekDays.map((d, idx) => {
-            const barHeight =
-              d.minutes > 0 ? Math.max(18, Math.min(88, Math.round((d.minutes / 120) * 88))) : 6;
-            const hasWorkouts = d.workouts.length > 0;
-
-            return (
-              <div
-                key={d.date}
-                tabIndex={hasWorkouts ? 0 : undefined}
-                className={cn(
-                  'relative group flex flex-col items-center p-1.5 sm:p-2 rounded-2xl border transition-colors outline-none',
-                  hasWorkouts && 'cursor-pointer',
-                  d.isToday
-                    ? 'border-[#F2643B]/60 bg-[#F2643B]/10'
-                    : 'border-[var(--border)] bg-[var(--secondary)]/35'
-                )}
-              >
-                {hasWorkouts && (
-                  <div
-                    role="tooltip"
-                    className={cn(
-                      'invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100',
-                      'transition-opacity duration-150 pointer-events-none',
-                      'absolute bottom-full mb-2 z-30 w-max max-w-[220px] rounded-xl bg-[var(--foreground)] text-[var(--background)] px-3 py-2 shadow-lg text-left',
-                      idx <= 1 ? 'left-0' : idx >= 5 ? 'right-0' : 'left-1/2 -translate-x-1/2'
-                    )}
-                  >
-                    <div className="text-[10px] font-mono-tech opacity-70 mb-1">
-                      {displayDay(d.date, { day: 'numeric', month: 'short' })}
-                    </div>
-                    <div className="space-y-1.5">
-                      {d.workouts.map((w) => (
-                        <div key={w.id} className="leading-snug">
-                          <div className="text-xs font-semibold truncate max-w-[196px]">
-                            {w.title}
-                          </div>
-                          <div className="text-[11px] opacity-80 font-mono-tech">
-                            {w.durationSeconds != null
-                              ? durationLabel(w.durationSeconds)
-                              : 'Длительность не указана'}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="h-24 w-full flex items-end justify-center pb-1.5">
-                  {hasWorkouts ? (
-                    <div
-                      className="w-full max-w-[26px] rounded-t-md overflow-hidden flex flex-col-reverse gap-[1px] transition-all"
-                      style={{ height: `${barHeight}px` }}
-                    >
-                      {d.workouts.map((w) => {
-                        const mins = w.durationSeconds ? Math.round(w.durationSeconds / 60) : 45;
-                        const share = d.minutes > 0 ? (mins / d.minutes) * 100 : 100 / d.workouts.length;
-                        return (
-                          <div
-                            key={w.id}
-                            className={cn('w-full', barColorClass(w.type))}
-                            style={{ height: `${share}%` }}
-                          />
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="w-full max-w-[26px] rounded-t-[3px] bg-[var(--border)] h-[6px]" />
-                  )}
+      {(activeLocalDraft || activeRemoteDraft) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Badge>{activeLocalDraft ? 'Локальный черновик' : 'В процессе'}</Badge>
+                  <Badge variant="outline">
+                    {
+                      WORKOUT_TYPE_LABELS[
+                        activeLocalDraft ? activeLocalDraft.input.type : activeRemoteDraft!.type
+                      ]
+                    }
+                  </Badge>
                 </div>
-
-                <span className={cn('text-xs font-semibold', d.isToday && 'text-[#F2643B]')}>
-                  {d.label}
-                </span>
-                <span className="text-[10px] font-mono-tech text-[var(--muted-foreground)]">
-                  {d.count > 0 ? (d.knownMinutes > 0 ? `${d.knownMinutes}м` : `${d.count} тр.`) : '—'}
-                </span>
+                <CardTitle className="text-lg">
+                  {activeLocalDraft
+                    ? activeLocalDraft.input.title || WORKOUT_TYPE_LABELS[activeLocalDraft.input.type]
+                    : activeRemoteDraft!.title}
+                </CardTitle>
+                <CardDescription>
+                  {activeLocalDraft
+                    ? `${activeLocalDraft.input.exercises.length} упр. · ${displayDay(
+                        activeLocalDraft.input.workoutDate
+                      )}`
+                    : `${activeRemoteDraft!.exercises.length} упр. · ${displayDay(
+                        activeRemoteDraft!.workoutDate
+                      )}`}
+                </CardDescription>
               </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-[var(--border)] flex flex-wrap gap-4 text-xs text-[var(--muted-foreground)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[2px] bg-[var(--foreground)]" /> Силовая
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[2px] bg-[#F2643B]" /> Скалолазание
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[2px] bg-[#647D6D]" /> Кардио / Треккинг
-          </span>
-        </div>
-      </div>
-
-      {/* Main Split: Recent Workouts & Quick Launch + Recovery */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-base">Недавние тренировки</h2>
-            <Link to="/history" className="text-xs font-semibold text-[#647D6D] hover:underline">
-              Весь журнал →
-            </Link>
-          </div>
-
-          {recentWorkoutsQuery.isLoading ? (
-            <div className="py-6 text-xs text-[var(--muted-foreground)]">Загрузка тренировок...</div>
-          ) : recent.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border)] p-6 text-center space-y-2">
-              <p className="text-xs text-[var(--muted-foreground)]">Записей пока нет</p>
-              <Button onClick={() => navigate('/workouts/new')} className="rounded-full">
-                Создать первую тренировку
+              <Button asChild className="min-h-11 w-full sm:w-auto">
+                <Link
+                  to={`/workouts/${activeLocalDraft ? activeLocalDraft.input.id : activeRemoteDraft!.id}/edit`}
+                >
+                  <Play className="size-4 mr-1.5" />
+                  Продолжить тренировку
+                </Link>
               </Button>
             </div>
-          ) : (
-            <div className="space-y-2.5">
-              {recent.map((w) => {
-                const setsCount = w.exercises.reduce((a, e) => a + e.sets.length, 0);
-                return (
-                  <Link
-                    key={w.id}
-                    to={`/workouts/${w.id}`}
-                    className="w-full p-3.5 rounded-2xl bg-[var(--secondary)]/45 hover:bg-[var(--secondary)] transition-colors flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-tech text-xs text-[var(--muted-foreground)]">
-                          {displayDay(w.workoutDate, { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </span>
-                        <Badge variant="outline" className="rounded-full text-[10px]">
-                          {WORKOUT_TYPE_LABELS[w.type]}
-                        </Badge>
-                        {w.status !== 'completed' && (
-                          <Badge variant="orange" className="rounded-full text-[10px]">
-                            Черновик
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="font-bold text-xs mt-1 truncate">{w.title}</div>
-                      <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                        {durationLabel(w.durationSeconds)}
-                        {setsCount > 0 && ` · ${w.exercises.length} упр. · ${setsCount} подх.`}
-                        {w.climbingAttempts.length > 0 && ` · ${w.climbingAttempts.length} попыток`}
-                      </div>
-                    </div>
-                    <span className="h-9 w-9 rounded-full bg-[var(--card)] flex items-center justify-center shrink-0">
-                      <ArrowUpRight className="h-4 w-4" />
+          </CardHeader>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>За эту неделю</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {overview ? overview.weekCount : '—'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Тренировок за 7 дней</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>За месяц</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {overview ? overview.monthCount : '—'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Завершённых и активных</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Выполнено подходов</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {overview ? overview.completedWorkingSets : '—'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Рабочие подходы в журнале</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Серия дней</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {overview ? overview.trainingStreakDays : '—'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Дней подряд с активностью</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Недавние тренировки</CardTitle>
+              <CardDescription>Нажмите на запись для просмотра подходов и заметок</CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/history">
+                Вся история
+                <ArrowRight className="size-4 ml-1" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {recentWorkoutsQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground py-6">Загрузка тренировок...</p>
+            ) : recent.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-8 text-center space-y-3">
+                <p className="text-sm text-muted-foreground">Записей тренировок пока нет.</p>
+                <Button asChild className="min-h-11">
+                  <Link to="/workouts/new">Создать первую тренировку</Link>
+                </Button>
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Дата</TableHead>
+                    <TableHead>Тренировка</TableHead>
+                    <TableHead className="hidden sm:table-cell">Тип</TableHead>
+                    <TableHead className="hidden md:table-cell">Объём</TableHead>
+                    <TableHead className="text-right">Повтор</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recent.map((w) => {
+                    const setsCount = w.exercises.reduce((a, e) => a + e.sets.length, 0);
+                    const volumeText =
+                      w.exercises.length > 0
+                        ? `${w.exercises.length} упр. · ${setsCount} подх.`
+                        : w.climbingAttempts.length > 0
+                          ? `${w.climbingAttempts.length} поп.`
+                          : durationLabel(w.durationSeconds);
+
+                    return (
+                      <TableRow
+                        key={w.id}
+                        className="cursor-pointer"
+                        onClick={() => navigate(`/workouts/${w.id}`)}
+                      >
+                        <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                          {displayDay(w.workoutDate, { day: 'numeric', month: 'short' })}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{w.title}</span>
+                            {w.status !== 'completed' && <Badge variant="secondary">Черновик</Badge>}
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden sm:table-cell">
+                          <Badge variant="outline">{WORKOUT_TYPE_LABELS[w.type]}</Badge>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell text-muted-foreground">
+                          {volumeText}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9"
+                            aria-label="Дублировать тренировку"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDuplicate(w.id);
+                            }}
+                          >
+                            <Copy className="size-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Восстановление сегодня</CardTitle>
+              <CardDescription>
+                {recoveryTodayQuery.data
+                  ? `Чек-ин на ${displayDay(today)} сохранён`
+                  : `Чек-ин на ${displayDay(today)} ещё не заполнен`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {recoveryTodayQuery.data && (
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Сон</span>
+                    <span className="font-medium tabular-nums">
+                      {recoveryTodayQuery.data.sleepDurationMinutes != null
+                        ? `${Math.floor(recoveryTodayQuery.data.sleepDurationMinutes / 60)}ч ${
+                            recoveryTodayQuery.data.sleepDurationMinutes % 60
+                          }м`
+                        : '—'}
                     </span>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-5 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Link
-              to="/workouts/new?type=strength"
-              className="p-4 rounded-[20px] bg-[var(--foreground)] text-[var(--background)] hover:opacity-95 min-h-[104px] flex flex-col justify-between"
-            >
-              <Dumbbell className="h-5 w-5 text-[#F2643B]" />
-              <div>
-                <div className="font-bold text-xs">Силовая</div>
-                <div className="text-[11px] opacity-75">Упражнения и подходы</div>
-              </div>
-            </Link>
-            <Link
-              to="/climbing/new"
-              className="p-4 rounded-[20px] border border-[var(--border)] bg-[var(--card)] hover:border-[#F2643B] min-h-[104px] flex flex-col justify-between"
-            >
-              <Mountain className="h-5 w-5 text-[#647D6D]" />
-              <div>
-                <div className="font-bold text-xs">Скалолазание</div>
-                <div className="text-[11px] text-[var(--muted-foreground)]">Трассы и попытки</div>
-              </div>
-            </Link>
-            <Link
-              to="/workouts/new?type=hiking"
-              className="p-4 rounded-[20px] border border-[var(--border)] bg-[var(--card)] hover:border-[#647D6D] min-h-[96px] flex flex-col justify-between"
-            >
-              <Footprints className="h-5 w-5 text-[#647D6D]" />
-              <div>
-                <div className="font-bold text-xs">Кардио / Хайк</div>
-                <div className="text-[11px] text-[var(--muted-foreground)]">Дистанция и набор</div>
-              </div>
-            </Link>
-            <Link
-              to="/analytics"
-              className="p-4 rounded-[20px] border border-[var(--border)] bg-[var(--card)] hover:border-[#647D6D] min-h-[96px] flex flex-col justify-between"
-            >
-              <HeartPulse className="h-5 w-5 text-[#F2643B]" />
-              <div>
-                <div className="font-bold text-xs">Статистика</div>
-                <div className="text-[11px] text-[var(--muted-foreground)]">Рекорды и графики</div>
-              </div>
-            </Link>
-          </div>
-
-          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-xs">Восстановление сегодня</h2>
-              <Badge variant="forest" className="rounded-full">
-                {displayDay(today, { day: 'numeric', month: 'short' })}
-              </Badge>
-            </div>
-            {recoveryTodayQuery.data ? (
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="p-3 rounded-2xl bg-[var(--secondary)]/50">
-                  <div className="text-[var(--muted-foreground)]">Сон</div>
-                  <div className="font-mono-tech text-base font-bold mt-0.5">
-                    {recoveryTodayQuery.data.sleepDurationMinutes != null
-                      ? `${Math.floor(recoveryTodayQuery.data.sleepDurationMinutes / 60)}ч ${recoveryTodayQuery.data.sleepDurationMinutes % 60}м`
-                      : '—'}
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Пальцы</span>
+                    <Badge variant="outline">
+                      {recoveryTodayQuery.data.fingerCondition
+                        ? FINGER_CONDITION_LABELS[recoveryTodayQuery.data.fingerCondition]
+                        : '—'}
+                    </Badge>
                   </div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[var(--secondary)]/50">
-                  <div className="text-[var(--muted-foreground)]">Пальцы</div>
-                  <div className="font-bold text-xs mt-0.5 text-[#647D6D]">
-                    {recoveryTodayQuery.data.fingerCondition
-                      ? FINGER_CONDITION_LABELS[recoveryTodayQuery.data.fingerCondition]
-                      : '—'}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--muted-foreground)]">
-                Чек-ин за сегодня ещё не заполнен.
-              </p>
-            )}
-            <Link to="/recovery" className="block">
-              <Button variant="outline" className="w-full rounded-full">
-                {recoveryTodayQuery.data ? 'Обновить чек-ин' : 'Заполнить за 20 сек'}
+              )}
+            </CardContent>
+            <CardFooter>
+              <Button
+                asChild
+                variant={recoveryTodayQuery.data ? 'outline' : 'default'}
+                className="w-full min-h-11"
+              >
+                <Link to="/recovery">
+                  <HeartPulse className="size-4 mr-1.5" />
+                  {recoveryTodayQuery.data ? 'Обновить чек-ин' : 'Заполнить чек-ин'}
+                </Link>
               </Button>
-            </Link>
-          </div>
+            </CardFooter>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Активность недели</CardTitle>
+              <CardDescription>
+                {displayDay(weekStart)} — {displayDay(weekEnd)}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ChartContainer config={weekChartConfig} className="h-[160px] w-full">
+                <BarChart data={weekChartData}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
+                  <YAxis allowDecimals={false} hide />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="workouts" fill="var(--color-workouts)" radius={4} />
+                </BarChart>
+              </ChartContainer>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

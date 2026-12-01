@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { Check, Mountain, Trash2, X } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ASCENT_STYLE_LABELS, CLIMBING_TYPE_LABELS } from '@/entities/labels';
-import { cn } from '@/lib/utils';
 import type { Schema } from '@/shared/api/client';
 
 type ClimbingType = Schema['ClimbingAttempt']['climbingType'];
@@ -81,266 +86,273 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Quick Attempt Logger */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-topo-display text-base font-bold flex items-center gap-2">
-            <Mountain className="h-4 w-4 text-[#F2643B]" />
-            <span>Добавить попытку</span>
-          </h2>
-          <span className="font-mono-tech text-xs text-[var(--muted-foreground)]">
-            Пройдено {completedCount} / {attempts.length}
-          </span>
-        </div>
-
-        {/* Discipline */}
-        <div>
-          <span className="text-[11px] text-[var(--muted-foreground)] block mb-1.5">Тип лазания</span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {(['bouldering', 'auto_belay', 'top_rope', 'lead'] as ClimbingType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setClimbingType(t)}
-                className={cn(
-                  'h-10 px-3 rounded-full border text-xs font-medium cursor-pointer',
-                  climbingType === t
-                    ? 'bg-[#647D6D] text-white border-[#647D6D]'
-                    : 'border-[var(--border)] bg-[var(--background)]'
-                )}
-              >
-                {CLIMBING_TYPE_LABELS[t]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Unified Single Scale: 5a to 9c+ */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-[var(--muted-foreground)]">Категория (5a — 9c+)</span>
-            <span className="font-mono-tech text-xs font-bold text-[#F2643B]">{grade}</span>
-          </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {GRADE_NUMBERS.map((num) => (
-              <button
-                key={num}
-                type="button"
-                onClick={() => setGradeNum(num)}
-                className={cn(
-                  'h-10 rounded-full border font-mono-tech text-xs font-bold cursor-pointer',
-                  gradeNum === num
-                    ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)]'
-                    : 'border-[var(--border)] bg-[var(--background)]'
-                )}
-              >
-                {num}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-6 gap-1.5">
-            {GRADE_LETTERS.map((letVal) => (
-              <button
-                key={letVal}
-                type="button"
-                onClick={() => setGradeLetter(letVal)}
-                className={cn(
-                  'h-10 rounded-full border font-mono-tech text-xs font-bold cursor-pointer',
-                  gradeLetter === letVal
-                    ? 'bg-[#F2643B] text-white border-[#F2643B]'
-                    : 'border-[var(--border)] bg-[var(--background)]'
-                )}
-              >
-                {letVal}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <Input
-            value={routeName}
-            onChange={(e) => setRouteName(e.target.value)}
-            placeholder="Название или номер трассы"
-            className="rounded-full sm:col-span-2"
-          />
-          <Input
-            value={routeColor}
-            onChange={(e) => setRouteColor(e.target.value)}
-            placeholder="Цвет зацепов"
-            className="rounded-full"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <Input
-            value={attemptNote}
-            onChange={(e) => setAttemptNote(e.target.value)}
-            placeholder="Техническая заметка по попытке..."
-            className="rounded-full sm:col-span-2"
-          />
-          <Select
-            aria-label="Стиль прохождения"
-            value={style}
-            onChange={(e) => setStyle(e.target.value as AscentStyle)}
-            className="text-xs"
-          >
-            {(['flash', 'onsight', 'redpoint', 'other'] as AscentStyle[]).map((st) => (
-              <option key={st} value={st}>
-                {ASCENT_STYLE_LABELS[st]}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => addAttempt('incomplete')}
-            className="rounded-full h-12"
-          >
-            <X className="h-4 w-4 text-[#F2643B]" />
-            <span>Срыв / попытка</span>
-          </Button>
-          <Button
-            type="button"
-            variant="forest"
-            onClick={() => addAttempt('completed')}
-            className="rounded-full h-12"
-          >
-            <Check className="h-4 w-4" />
-            <span>Трасса пройдена</span>
-          </Button>
-        </div>
+      <div className="grid grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Всего попыток</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">{attempts.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Пройдено</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">{completedCount}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Реализация</CardDescription>
+            <CardTitle className="text-2xl tabular-nums">
+              {attempts.length > 0 ? `${Math.round((completedCount / attempts.length) * 100)}%` : '—'}
+            </CardTitle>
+          </CardHeader>
+        </Card>
       </div>
 
-      {/* Attempts List */}
-      {attempts.length > 0 && (
-        <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
-          <h3 className="font-bold text-xs">Попытки в сессии ({attempts.length})</h3>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Mountain className="size-4" />
+            Добавить попытку
+          </CardTitle>
+          <CardDescription>Быстрая фиксация трассы, категории и результата</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Тип лазания</Label>
+            <ToggleGroup
+              type="single"
+              value={climbingType}
+              onValueChange={(v) => v && setClimbingType(v as ClimbingType)}
+              variant="outline"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+            >
+              {(['bouldering', 'auto_belay', 'top_rope', 'lead'] as ClimbingType[]).map((t) => (
+                <ToggleGroupItem key={t} value={t} className="min-h-10 text-xs">
+                  {CLIMBING_TYPE_LABELS[t]}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
           <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <Label>Категория (5a — 9c+)</Label>
+              <Badge variant="secondary" className="tabular-nums">
+                {grade}
+              </Badge>
+            </div>
+            <ToggleGroup
+              type="single"
+              value={gradeNum}
+              onValueChange={(v) => v && setGradeNum(v as (typeof GRADE_NUMBERS)[number])}
+              variant="outline"
+              className="grid grid-cols-5 gap-1.5"
+            >
+              {GRADE_NUMBERS.map((num) => (
+                <ToggleGroupItem key={num} value={num} className="min-h-10">
+                  {num}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup
+              type="single"
+              value={gradeLetter}
+              onValueChange={(v) => v && setGradeLetter(v as (typeof GRADE_LETTERS)[number])}
+              variant="outline"
+              className="grid grid-cols-6 gap-1.5"
+            >
+              {GRADE_LETTERS.map((letVal) => (
+                <ToggleGroupItem key={letVal} value={letVal} className="min-h-10">
+                  {letVal}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              value={routeName}
+              onChange={(e) => setRouteName(e.target.value)}
+              placeholder="Название или номер трассы"
+              className="sm:col-span-2 h-11"
+            />
+            <Input
+              value={routeColor}
+              onChange={(e) => setRouteColor(e.target.value)}
+              placeholder="Цвет зацепок"
+              className="h-11"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              value={attemptNote}
+              onChange={(e) => setAttemptNote(e.target.value)}
+              placeholder="Техническая заметка по попытке..."
+              className="sm:col-span-2 h-11"
+            />
+            <Select value={style} onValueChange={(v) => setStyle(v as AscentStyle)}>
+              <SelectTrigger className="h-11" aria-label="Стиль прохождения">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(['flash', 'onsight', 'redpoint', 'other'] as AscentStyle[]).map((st) => (
+                  <SelectItem key={st} value={st}>
+                    {ASCENT_STYLE_LABELS[st]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => addAttempt('incomplete')}
+              className="min-h-11"
+            >
+              <X className="size-4 mr-1.5" />
+              Срыв / попытка
+            </Button>
+            <Button
+              type="button"
+              onClick={() => addAttempt('completed')}
+              className="min-h-11"
+            >
+              <Check className="size-4 mr-1.5" />
+              Трасса пройдена
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {attempts.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Попытки в сессии ({attempts.length})</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
             {attempts.map((a) => (
               <div
                 key={a.id}
-                className="p-3 rounded-2xl border border-[var(--border)] bg-[var(--background)]/70 flex items-center justify-between gap-2.5"
+                className="p-3 rounded-lg border flex items-center justify-between gap-2.5"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    {a.grade && (
-                      <Badge variant="outline" className="rounded-full font-mono-tech">
-                        {a.grade}
-                      </Badge>
-                    )}
-                    <span className="font-semibold text-xs truncate">
+                    {a.grade && <Badge variant="outline">{a.grade}</Badge>}
+                    <span className="font-medium text-sm truncate">
                       {a.routeName || 'Маршрут без названия'}
                     </span>
-                    <span className="text-xs text-[var(--muted-foreground)]">
+                    <span className="text-xs text-muted-foreground">
                       #{a.attemptNumber} · {CLIMBING_TYPE_LABELS[a.climbingType]}
                     </span>
                   </div>
                   {(a.routeColor || a.notes) && (
-                    <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       {[a.routeColor, a.notes].filter(Boolean).join(' · ')}
                     </p>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
+                    variant={a.result === 'completed' ? 'default' : 'outline'}
                     onClick={() => toggleResult(a.id)}
-                    className={cn(
-                      'h-9 px-3 rounded-full border text-xs font-semibold cursor-pointer',
-                      a.result === 'completed'
-                        ? 'bg-[#647D6D] text-white border-[#647D6D]'
-                        : 'border-[var(--border)] text-[var(--muted-foreground)]'
-                    )}
+                    className="min-h-9"
                   >
                     {a.result === 'completed' ? 'Пройдено' : 'Срыв'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={() => removeAttempt(a.id)}
                     aria-label="Удалить попытку"
-                    className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
+                    className="h-9 w-9 text-destructive"
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    <Trash2 className="size-4" />
+                  </Button>
                 </div>
               </div>
             ))}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
-      {/* Session Climbing Context */}
-      <div className="rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
-        <h3 className="font-bold text-xs">Контекст сессии (опционально)</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div>
-            <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-              Усталость пальцев (1–5)
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={5}
-              value={details?.fingerFatigue ?? ''}
-              onChange={(e) =>
-                onChangeDetails({
-                  ...details,
-                  fingerFatigue: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              className="rounded-full font-mono-tech"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-              Усталость предплечий (1–5)
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={5}
-              value={details?.forearmFatigue ?? ''}
-              onChange={(e) =>
-                onChangeDetails({
-                  ...details,
-                  forearmFatigue: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              className="rounded-full font-mono-tech"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] text-[var(--muted-foreground)] block mb-1">
-              Страх высоты (1–5)
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={5}
-              value={details?.fearOfHeight ?? ''}
-              onChange={(e) =>
-                onChangeDetails({
-                  ...details,
-                  fearOfHeight: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              className="rounded-full font-mono-tech"
-            />
-          </div>
-        </div>
-        <Textarea
-          value={details?.coachFeedback ?? ''}
-          onChange={(e) =>
-            onChangeDetails({ ...details, coachFeedback: e.target.value || null })
-          }
-          placeholder="Обратная связь тренера или ключевые наблюдения..."
-          className="rounded-2xl min-h-[60px]"
-        />
-      </div>
+      <Card>
+        <CardContent className="pt-4">
+          <Accordion type="single" collapsible>
+            <AccordionItem value="ctx" className="border-none">
+              <AccordionTrigger className="py-2 text-sm">
+                Контекст сессии (усталость пальцев, страх высоты, тренер)
+              </AccordionTrigger>
+              <AccordionContent className="space-y-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Усталость пальцев (1–5)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={details?.fingerFatigue ?? ''}
+                      onChange={(e) =>
+                        onChangeDetails({
+                          ...details,
+                          fingerFatigue: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Усталость предплечий (1–5)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={details?.forearmFatigue ?? ''}
+                      onChange={(e) =>
+                        onChangeDetails({
+                          ...details,
+                          forearmFatigue: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Страх высоты (1–5)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={details?.fearOfHeight ?? ''}
+                      onChange={(e) =>
+                        onChangeDetails({
+                          ...details,
+                          fearOfHeight: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                      className="h-10 tabular-nums"
+                    />
+                  </div>
+                </div>
+                <Textarea
+                  value={details?.coachFeedback ?? ''}
+                  onChange={(e) =>
+                    onChangeDetails({ ...details, coachFeedback: e.target.value || null })
+                  }
+                  placeholder="Обратная связь тренера или ключевые наблюдения..."
+                  rows={2}
+                />
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </CardContent>
+      </Card>
     </div>
   );
 };

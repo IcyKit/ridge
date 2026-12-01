@@ -3,12 +3,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Eye, EyeOff, Lock, UserPlus } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Lock, UserPlus } from 'lucide-react';
 import { useAuth } from '@/app/auth';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { Label } from '@/components/ui/label';
 import { ApiError, errorMessage } from '@/shared/api/client';
+import { RidgeLogo } from '@/shared/ui/RidgeLogo';
 
 const loginSchema = z.object({
   email: z.string().email('Введите корректный адрес электронной почты'),
@@ -124,265 +127,240 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
   };
 
   return (
-    <div className="font-topo-sans min-h-screen w-full bg-[#F2F1EC] dark:bg-[#141514] text-[var(--foreground)] flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8 shadow-sm space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-[#647D6D] text-white flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 28 28" className="h-6 w-6" fill="none" aria-hidden="true">
-              <path
-                d="M3 21L10.5 9.5L15 16L19.5 7.5L25 21"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="square"
-              />
-              <circle cx="19.5" cy="7.5" r="2.3" fill="#F2643B" />
-            </svg>
+    <div className="min-h-screen w-full bg-background text-foreground flex items-center justify-center p-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-4">
+          <RidgeLogo showTagline />
+
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {([
+              { id: 'login', label: 'Вход' },
+              { id: 'register', label: 'Регистрация' },
+            ] as const).map((tab) => (
+              <Button
+                key={tab.id}
+                type="button"
+                size="sm"
+                variant={mode === tab.id ? 'secondary' : 'ghost'}
+                onClick={() => switchMode(tab.id)}
+                className="w-full"
+              >
+                {tab.label}
+              </Button>
+            ))}
           </div>
-          <div className="font-topo-display text-2xl font-extrabold tracking-[0.14em]">RIDGE</div>
-        </div>
 
-        <div className="grid grid-cols-2 rounded-full bg-[var(--secondary)] p-1">
-          {([
-            { id: 'login', label: 'Вход' },
-            { id: 'register', label: 'Регистрация' },
-          ] as const).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => switchMode(tab.id)}
-              className={cn(
-                'h-9 rounded-full text-xs font-semibold transition-colors cursor-pointer',
-                mode === tab.id
-                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
-                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div>
-          <h1 className="font-topo-display text-2xl font-extrabold">
-            {mode === 'login' ? 'Вход в дневник' : 'Создать аккаунт'}
-          </h1>
-          <p className="text-xs text-[var(--muted-foreground)] mt-1">
-            {mode === 'login'
-              ? 'Личный тренировочный журнал: силовые, скалолазание, кардио и восстановление.'
-              : 'Зарегистрируйтесь, чтобы вести собственный тренировочный журнал и аналитику.'}
-          </p>
-        </div>
-
-        {serverError && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-[#F2643B]/40 bg-[#F2643B]/10 px-4 py-3 text-xs text-[#C8441F] dark:text-[#FF8561]"
-          >
-            {serverError}
+          <div className="space-y-1">
+            <CardTitle className="text-xl">
+              {mode === 'login' ? 'Вход в дневник' : 'Создать аккаунт'}
+            </CardTitle>
+            <CardDescription>
+              {mode === 'login'
+                ? 'Личный тренировочный журнал: силовые, скалолазание, кардио и восстановление.'
+                : 'Зарегистрируйтесь, чтобы вести собственный тренировочный журнал и аналитику.'}
+            </CardDescription>
           </div>
-        )}
+        </CardHeader>
 
-        {mode === 'login' ? (
-          <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
-            <div>
-              <label htmlFor="login-email" className="text-xs font-semibold block mb-1.5">
-                Электронная почта
-              </label>
-              <Input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                placeholder="athlete@example.com"
-                className="rounded-full"
-                {...loginForm.register('email')}
-              />
-              {loginForm.formState.errors.email && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {loginForm.formState.errors.email.message}
-                </p>
-              )}
-            </div>
+        <CardContent className="space-y-4">
+          {serverError && (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle className="size-4" />
+              <AlertDescription>{serverError}</AlertDescription>
+            </Alert>
+          )}
 
-            <div>
-              <label htmlFor="login-password" className="text-xs font-semibold block mb-1.5">
-                Пароль
-              </label>
-              <div className="relative">
+          {mode === 'login' ? (
+            <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="login-email">Электронная почта</Label>
                 <Input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  placeholder="••••••••••••"
-                  className="rounded-full pr-11"
-                  {...loginForm.register('password')}
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="athlete@example.com"
+                  className="h-11"
+                  {...loginForm.register('email')}
                 />
+                {loginForm.formState.errors.email && (
+                  <p className="text-xs text-destructive">
+                    {loginForm.formState.errors.email.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="login-password">Пароль</Label>
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="••••••••••••"
+                    className="h-11 pr-11"
+                    {...loginForm.register('password')}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                </div>
+                {loginForm.formState.errors.password && (
+                  <p className="text-xs text-destructive">
+                    {loginForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                disabled={loginForm.formState.isSubmitting}
+                className="w-full min-h-11"
+              >
+                <Lock className="size-4 mr-1.5" />
+                <span>{loginForm.formState.isSubmitting ? 'Входим...' : 'Войти'}</span>
+              </Button>
+
+              <p className="text-center text-xs text-muted-foreground">
+                Нет аккаунта?{' '}
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer p-1"
+                  onClick={() => switchMode('register')}
+                  className="font-medium text-foreground underline underline-offset-4 cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  Зарегистрироваться
                 </button>
-              </div>
-              {loginForm.formState.errors.password && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {loginForm.formState.errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              disabled={loginForm.formState.isSubmitting}
-              className="w-full h-12 rounded-full"
-            >
-              <Lock className="h-4 w-4" />
-              <span>{loginForm.formState.isSubmitting ? 'Входим...' : 'Войти'}</span>
-            </Button>
-
-            <p className="text-center text-xs text-[var(--muted-foreground)]">
-              Нет аккаунта?{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('register')}
-                className="font-semibold text-[#647D6D] hover:underline cursor-pointer"
-              >
-                Зарегистрироваться
-              </button>
-            </p>
-          </form>
-        ) : (
-          <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-3.5">
-            <div>
-              <label htmlFor="reg-name" className="text-xs font-semibold block mb-1.5">
-                Имя
-              </label>
-              <Input
-                id="reg-name"
-                type="text"
-                autoComplete="name"
-                placeholder="Иван Петров"
-                className="rounded-full"
-                {...registerForm.register('displayName')}
-              />
-              {registerForm.formState.errors.displayName && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {registerForm.formState.errors.displayName.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reg-email" className="text-xs font-semibold block mb-1.5">
-                Электронная почта
-              </label>
-              <Input
-                id="reg-email"
-                type="email"
-                autoComplete="email"
-                placeholder="friend@example.com"
-                className="rounded-full"
-                {...registerForm.register('email')}
-              />
-              {registerForm.formState.errors.email && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {registerForm.formState.errors.email.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reg-password" className="text-xs font-semibold block mb-1.5">
-                Пароль (минимум 12 символов)
-              </label>
-              <div className="relative">
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-name">Имя</Label>
                 <Input
-                  id="reg-password"
+                  id="reg-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Иван Петров"
+                  className="h-11"
+                  {...registerForm.register('displayName')}
+                />
+                {registerForm.formState.errors.displayName && (
+                  <p className="text-xs text-destructive">
+                    {registerForm.formState.errors.displayName.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-email">Электронная почта</Label>
+                <Input
+                  id="reg-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="friend@example.com"
+                  className="h-11"
+                  {...registerForm.register('email')}
+                />
+                {registerForm.formState.errors.email && (
+                  <p className="text-xs text-destructive">
+                    {registerForm.formState.errors.email.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-password">Пароль (минимум 12 символов)</Label>
+                <div className="relative">
+                  <Input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="••••••••••••"
+                    className="h-11 pr-11"
+                    {...registerForm.register('password')}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                </div>
+                {registerForm.formState.errors.password && (
+                  <p className="text-xs text-destructive">
+                    {registerForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-confirm">Подтверждение пароля</Label>
+                <Input
+                  id="reg-confirm"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   placeholder="••••••••••••"
-                  className="rounded-full pr-11"
-                  {...registerForm.register('password')}
+                  className="h-11"
+                  {...registerForm.register('confirmPassword')}
                 />
+                {registerForm.formState.errors.confirmPassword && (
+                  <p className="text-xs text-destructive">
+                    {registerForm.formState.errors.confirmPassword.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-tz">Часовой пояс (IANA)</Label>
+                <Input
+                  id="reg-tz"
+                  type="text"
+                  placeholder="Europe/Moscow"
+                  className="h-11"
+                  {...registerForm.register('timezone')}
+                />
+                {registerForm.formState.errors.timezone && (
+                  <p className="text-xs text-destructive">
+                    {registerForm.formState.errors.timezone.message}
+                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                disabled={registerForm.formState.isSubmitting}
+                className="w-full min-h-11"
+              >
+                <UserPlus className="size-4 mr-1.5" />
+                <span>
+                  {registerForm.formState.isSubmitting ? 'Создаём аккаунт...' : 'Создать аккаунт'}
+                </span>
+              </Button>
+
+              <p className="text-center text-xs text-muted-foreground">
+                Уже есть аккаунт?{' '}
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer p-1"
+                  onClick={() => switchMode('login')}
+                  className="font-medium text-foreground underline underline-offset-4 cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  Войти
                 </button>
-              </div>
-              {registerForm.formState.errors.password && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {registerForm.formState.errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reg-confirm" className="text-xs font-semibold block mb-1.5">
-                Подтверждение пароля
-              </label>
-              <Input
-                id="reg-confirm"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder="••••••••••••"
-                className="rounded-full"
-                {...registerForm.register('confirmPassword')}
-              />
-              {registerForm.formState.errors.confirmPassword && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {registerForm.formState.errors.confirmPassword.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="reg-tz" className="text-xs font-semibold block mb-1.5">
-                Часовой пояс (IANA)
-              </label>
-              <Input
-                id="reg-tz"
-                type="text"
-                placeholder="Europe/Moscow"
-                className="rounded-full font-mono-tech text-xs"
-                {...registerForm.register('timezone')}
-              />
-              {registerForm.formState.errors.timezone && (
-                <p className="text-xs text-[var(--destructive)] mt-1">
-                  {registerForm.formState.errors.timezone.message}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              variant="forest"
-              disabled={registerForm.formState.isSubmitting}
-              className="w-full h-12 rounded-full"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>
-                {registerForm.formState.isSubmitting ? 'Создаём аккаунт...' : 'Создать аккаунт'}
-              </span>
-            </Button>
-
-            <p className="text-center text-xs text-[var(--muted-foreground)]">
-              Уже есть аккаунт?{' '}
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="font-semibold text-[#647D6D] hover:underline cursor-pointer"
-              >
-                Войти
-              </button>
-            </p>
-          </form>
-        )}
-      </div>
+              </p>
+            </form>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };
