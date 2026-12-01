@@ -31,9 +31,9 @@ Types and states use database check constraints. Quantities enforce nonnegative 
 
 Hard deletion of an owned workout cascades through its aggregate. Deleting a custom exercise archives it and preserves past references. Referenced exercises cannot be hard-deleted. Recovery updates upsert by (user_id, date). Body metrics support explicit deletion. Archive data and fixture definitions preserve IDs, units, and dates. Provide reversals for migrations where data loss is understood and document backups before deployment.
 
-## Shared places and automatic cardio values
+## Personal places and automatic cardio values
 
-Migration 00002 adds a shared `places` catalog and a nullable `workouts.place_id`. The catalog stores only the name and its normalized key. The workout keeps a display name for history and export. Plain-text locations remain private and can be reused by the account that recorded them. Migration 00002 does not publish previous workout locations.
+Migration 00003 stores personal locations in `saved_places`. Saving a workout upserts its location within the same transaction. Each account keeps one display name per normalized name, including after the last workout at that location is deleted. A composite foreign key ties the workout and its place to the same user. Existing workouts keep their display text. Each account inherits only the places used in its own history. The old `places` catalog is retained for migration rollback.
 
 Cardio segments store three opt-in calculation flags next to their numeric values. Old rows and historical fixtures retain their original manual values and nulls. For new segments, distance uses duration and average speed. Treadmill elevation uses the vertical component of belt distance. Percent grade is converted to an angle with arctangent and degree values are used directly. An unknown incline unit leaves elevation and calories unavailable.
 

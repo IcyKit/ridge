@@ -7,9 +7,7 @@ import {
   ChevronRight,
   Copy,
   HeartPulse,
-  Mountain,
   Play,
-  Plus,
   RefreshCw,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -166,18 +164,6 @@ export const DashboardPage: React.FC = () => {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild className="min-h-11">
-            <Link to="/workouts/new?type=strength">
-              <Plus className="size-4 mr-1.5" />
-              Силовая
-            </Link>
-          </Button>
-          <Button asChild variant="outline" className="min-h-11">
-            <Link to="/climbing/new">
-              <Mountain className="size-4 mr-1.5" />
-              Скалолазание
-            </Link>
-          </Button>
           <Button asChild variant="outline" className="min-h-11">
             <Link to="/recovery">
               <HeartPulse className="size-4 mr-1.5" />
@@ -217,7 +203,9 @@ export const DashboardPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge>{activeLocalDraft ? 'Локальный черновик' : 'В процессе'}</Badge>
+                  <Badge variant={activeLocalDraft ? 'secondary' : 'default'}>
+                    {activeLocalDraft ? 'Локальный черновик' : 'В процессе'}
+                  </Badge>
                   <Badge variant="outline">
                     {
                       WORKOUT_TYPE_LABELS[
@@ -403,8 +391,8 @@ export const DashboardPage: React.FC = () => {
                   : `Чек-ин на ${displayDay(today)} ещё не заполнен`}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {recoveryTodayQuery.data && (
+            {recoveryTodayQuery.data && (
+              <CardContent className="text-sm">
                 <div className="space-y-2">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Сон</span>
@@ -425,8 +413,8 @@ export const DashboardPage: React.FC = () => {
                     </Badge>
                   </div>
                 </div>
-              )}
-            </CardContent>
+              </CardContent>
+            )}
             <CardFooter>
               <Button
                 asChild

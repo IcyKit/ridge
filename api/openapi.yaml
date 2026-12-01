@@ -182,8 +182,8 @@ paths:
   "/api/v1/places":
     get:
       tags: [Places]
-      summary: List available places
-      description: Searches the shared catalog and this account's previous private locations.
+      summary: List personal workout places
+      description: Searches only the authenticated account's saved places.
       operationId: listPlaces
       parameters:
       - name: q
@@ -192,7 +192,7 @@ paths:
       - name: mine
         in: query
         schema: {type: boolean}
-        description: Only places used by this account.
+        description: Restrict results to saved places currently used by a workout. All results are private to the account.
       - name: cursor
         in: query
         schema: {type: string}
@@ -215,8 +215,8 @@ paths:
           "$ref": "#/components/responses/Error401"
     post:
       tags: [Places]
-      summary: Publish a place name
-      description: Saves a shared name or returns the existing match after case and whitespace normalization.
+      summary: Save a personal place
+      description: Saves the name for the authenticated account or returns its existing match after case and whitespace normalization.
       operationId: createPlace
       security:
       - sessionCookie: []
@@ -233,7 +233,7 @@ paths:
                 name: {type: string, minLength: 1, maxLength: 160}
       responses:
         '200':
-          description: Shared place
+          description: Personal place
           content:
             application/json:
               schema:
@@ -1940,11 +1940,9 @@ components:
       required: [id, name]
       properties:
         id:
-          description: Shared catalog identifier. Null for this account's private workout location.
-          anyOf:
-          - type: string
-            format: uuid
-          - type: 'null'
+          description: Identifier in the authenticated account's saved places.
+          type: string
+          format: uuid
         name: {type: string, minLength: 1, maxLength: 160}
     PlacePage:
       type: object
@@ -2008,7 +2006,7 @@ components:
             minimum: 0
           - type: 'null'
         placeId:
-          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          description: Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name.
           anyOf:
           - type: string
             format: uuid
@@ -2093,7 +2091,7 @@ components:
             minimum: 0
           - type: 'null'
         placeId:
-          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          description: Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name.
           anyOf:
           - type: string
             format: uuid
@@ -2188,7 +2186,7 @@ components:
             minimum: 0
           - type: 'null'
         placeId:
-          description: Shared place identifier. The server uses its canonical display name. Null leaves a private text location.
+          description: Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name.
           anyOf:
           - type: string
             format: uuid

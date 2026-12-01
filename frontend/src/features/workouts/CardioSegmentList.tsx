@@ -17,6 +17,41 @@ interface CardioSegmentListProps {
   defaultActivity?: Schema['CardioSegment']['activityType'];
 }
 
+function numOrNull(raw: string): number | null {
+  if (!raw.trim()) return null;
+  const n = Number(raw.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+function SpeedField({ value, onChange }: {
+  value: Schema['CardioSegment']['averageSpeedKmh'];
+  onChange: (value: number | null) => void;
+}) {
+  const id = React.useId();
+  const [text, setText] = React.useState<string | null>(null);
+
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">Скорость (км/ч)</Label>
+      <Input
+        id={id}
+        inputMode="decimal"
+        value={text ?? value ?? ''}
+        onChange={(event) => {
+          const raw = event.target.value;
+          const speed = numOrNull(raw);
+          if (speed === null && !['', '.', ','].includes(raw)) return;
+          setText(raw);
+          if (speed !== (value ?? null)) onChange(speed);
+        }}
+        onBlur={() => setText(null)}
+        placeholder="Напр. 5.5"
+        className="h-10 tabular-nums"
+      />
+    </div>
+  );
+}
+
 export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
   segments,
   onChange,
@@ -57,15 +92,9 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
     );
   };
 
-  const numOrNull = (raw: string): number | null => {
-    if (!raw.trim()) return null;
-    const n = Number(raw.replace(',', '.'));
-    return Number.isFinite(n) ? n : null;
-  };
-
   return (
     <Card>
-      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
         <div className="flex items-center gap-2">
           <Footprints className="size-4 text-muted-foreground" />
           <div>
@@ -75,7 +104,13 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
             </CardDescription>
           </div>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={addSegment} className="min-h-10">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={addSegment}
+          className="min-h-10 max-md:min-h-11 max-md:text-sm"
+        >
           <Plus className="size-4 mr-1.5" />
           Добавить сегмент
         </Button>
@@ -108,7 +143,10 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                         })
                       }
                     >
-                      <SelectTrigger className="h-10 max-w-xs" aria-label="Тип кардио-активности">
+                      <SelectTrigger
+                        className="h-10 max-w-xs max-md:min-w-0 max-md:flex-1 max-md:data-[size=default]:h-11 max-md:*:data-[slot=select-value]:truncate"
+                        aria-label="Тип кардио-активности"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -128,7 +166,7 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                     size="icon"
                     onClick={() => removeSegment(seg.id)}
                     aria-label="Удалить кардио-сегмент"
-                    className="h-10 w-10 text-destructive"
+                    className="h-10 w-10 text-destructive max-md:size-11"
                   >
                     <Trash2 className="size-4" />
                   </Button>
@@ -167,18 +205,10 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs">Скорость (км/ч)</Label>
-                    <Input
-                      inputMode="decimal"
-                      value={seg.averageSpeedKmh ?? ''}
-                      onChange={(e) =>
-                        updateSegment(seg.id, { averageSpeedKmh: numOrNull(e.target.value) })
-                      }
-                      placeholder="Напр. 5.5"
-                      className="h-10 tabular-nums"
-                    />
-                  </div>
+                  <SpeedField
+                    value={seg.averageSpeedKmh}
+                    onChange={(speed) => updateSegment(seg.id, { averageSpeedKmh: speed })}
+                  />
 
                   <div className="space-y-1">
                     <Label className="text-xs">Наклон</Label>

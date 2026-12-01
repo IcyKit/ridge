@@ -356,42 +356,94 @@ func TestClimbingCardioRecoveryAnalyticsAndExport(t *testing.T) {
 	}
 }
 
-func TestSharedPlacesAndSavedCardioEstimates(t *testing.T) {
+func TestMigrateWorkoutPlacesByAccount(t *testing.T) {
+	f := start(t)
+	ctx := context.Background()
+	check(t, platform.Migrate(ctx, f.pool, true, io.Discard))
+	f.createUser(t, "old-a@example.test")
+	f.createUser(t, "old-b@example.test")
+	_, err := f.pool.Exec(ctx, `
+		INSERT INTO places (name, name_key) VALUES ('Old gym', 'old gym'), ('Unused', 'unused');
+		INSERT INTO workouts (id, user_id, type, status, title, workout_date, location, creation_payload_hash, place_id)
+		SELECT gen_random_uuid(), u.id, 'strength', 'completed', 'Legacy', current_date, p.name, sha256(''::bytea), p.id
+		FROM users u CROSS JOIN places p WHERE p.name = 'Old gym';
+		INSERT INTO workouts (id, user_id, type, status, title, workout_date, location, creation_payload_hash)
+		SELECT gen_random_uuid(), u.id, 'strength', 'completed', 'Legacy', current_date, v.name, sha256(''::bytea)
+		FROM users u CROSS JOIN (VALUES ('  Old   Gym '), ('Private park')) AS v(name)
+		WHERE u.email = 'old-a@example.test';`)
+	check(t, err)
+	check(t, platform.Migrate(ctx, f.pool, false, io.Discard))
+	for email, want := range map[string]int{"old-a@example.test": 2, "old-b@example.test": 1} {
+		cookie, _ := f.login(t, email)
+		res := f.request(t, "GET", "/api/v1/places", nil, cookie, "", "")
+		status(t, res, 200)
+		if items := decode[platform.Collection[places.Place]](t, res).Items; len(items) != want || items[0].Name != "Old gym" || (want == 2 && items[1].Name != "Private park") {
+			t.Fatalf("unexpected migrated places for %s: %+v", email, items)
+		}
+	}
+	var missing int
+	check(t, f.pool.QueryRow(ctx, "SELECT count(*) FROM workouts WHERE place_id IS NULL").Scan(&missing))
+	if missing != 0 {
+		t.Fatal("migration left workout locations unlinked")
+	}
+}
+
+func TestPersonalPlacesAndSavedCardioEstimates(t *testing.T) {
 	f := start(t)
 	f.createUser(t, "place-owner@example.test")
 	f.createUser(t, "place-visitor@example.test")
 	owner, account := f.login(t, "place-owner@example.test")
 	other, otherAccount := f.login(t, "place-visitor@example.test")
-	publish := f.request(t, "POST", "/api/v1/places", map[string]string{"name": " Скалодром  Север "}, owner, account.CSRFToken, origin)
-	status(t, publish, 200)
-	place := decode[places.Place](t, publish)
-	if place.ID == nil || place.Name != "Скалодром Север" {
+	listPlaces := func(cookie *http.Cookie, query string) []places.Place {
+		t.Helper()
+		response := f.request(t, "GET", "/api/v1/places"+query, nil, cookie, "", "")
+		status(t, response, 200)
+		return decode[platform.Collection[places.Place]](t, response).Items
+	}
+	savePlace := func(cookie *http.Cookie, csrf, name string) places.Place {
+		t.Helper()
+		response := f.request(t, "POST", "/api/v1/places", map[string]string{"name": name}, cookie, csrf, origin)
+		status(t, response, 200)
+		return decode[places.Place](t, response)
+	}
+	place := savePlace(owner, account.CSRFToken, " Скалодром  Север ")
+	if place.ID == uuid.Nil || place.Name != "Скалодром Север" {
 		t.Fatalf("place was not normalized: %+v", place)
 	}
-	second := f.request(t, "POST", "/api/v1/places", map[string]string{"name": "скалодром север"}, other, otherAccount.CSRFToken, origin)
-	status(t, second, 200)
-	if repeated := decode[places.Place](t, second); repeated.ID == nil || *repeated.ID != *place.ID {
+	if items := listPlaces(other, "?q=север&mine=false"); len(items) != 0 {
+		t.Fatal("account saw a place saved by another user")
+	}
+	if repeated := savePlace(owner, account.CSRFToken, "скалодром север"); repeated != place {
 		t.Fatal("case-only difference created a duplicate")
 	}
-	visible := f.request(t, "GET", "/api/v1/places?q=север", nil, other, "", "")
-	status(t, visible, 200)
-	if len(decode[platform.Collection[places.Place]](t, visible).Items) != 1 {
-		t.Fatal("other account cannot reuse shared name")
+	otherPlace := savePlace(other, otherAccount.CSRFToken, "скалодром север")
+	if otherPlace.ID == place.ID || otherPlace.Name != "скалодром север" {
+		t.Fatal("two accounts shared an identifier or display name")
 	}
-	private := workouts.Input{ID: uuid.New(), Type: "strength", Status: "completed", Title: "Private", WorkoutDate: "2026-11-26", Location: ptr("Личное место")}
+	private := workouts.Input{ID: uuid.New(), Type: "strength", Status: "draft", Title: "Private", WorkoutDate: "2026-11-26", Location: ptr("Личное  место")}
 	create := func(data workouts.Input) *httptest.ResponseRecorder {
 		return f.request(t, "POST", "/api/v1/workouts", data, owner, account.CSRFToken, origin)
 	}
-	status(t, create(private), 201)
-	visible = f.request(t, "GET", "/api/v1/places?mine=true", nil, owner, "", "")
-	status(t, visible, 200)
-	if items := decode[platform.Collection[places.Place]](t, visible).Items; len(items) != 1 || items[0].ID != nil || items[0].Name != "Личное место" {
-		t.Fatalf("private place missing from owner suggestions: %+v", items)
+	response := create(private)
+	status(t, response, 201)
+	privateWorkout := decode[workouts.Workout](t, response)
+	if items := listPlaces(owner, "?mine=true"); len(items) != 1 || privateWorkout.PlaceID == nil || items[0].ID != *privateWorkout.PlaceID || items[0].Name != "Личное место" {
+		t.Fatalf("saved workout missing from owner suggestions: %+v", items)
 	}
-	visible = f.request(t, "GET", "/api/v1/places", nil, other, "", "")
-	status(t, visible, 200)
-	if items := decode[platform.Collection[places.Place]](t, visible).Items; len(items) != 1 || items[0].Name != place.Name {
+	if items := listPlaces(other, ""); len(items) != 1 || items[0] != otherPlace {
 		t.Fatalf("private data in other account's suggestions: %+v", items)
+	}
+	foreign := private
+	foreign.ID, foreign.PlaceID = uuid.New(), &otherPlace.ID
+	status(t, create(foreign), 422)
+	workoutPath := "/api/v1/workouts/" + private.ID.String()
+	status(t, f.request(t, "PATCH", workoutPath, map[string]any{"revision": 1, "placeId": otherPlace.ID}, owner, account.CSRFToken, origin), 422)
+	status(t, f.request(t, "PATCH", workoutPath, map[string]any{"revision": 1, "location": "Парк"}, owner, account.CSRFToken, origin), 200)
+	if items := listPlaces(owner, "?q=парк"); len(items) != 1 || items[0].Name != "Парк" {
+		t.Fatal("edited workout location was not saved")
+	}
+	if items := listPlaces(owner, "?q=личное"); len(items) != 1 || items[0].ID != *privateWorkout.PlaceID {
+		t.Fatal("editing the workout removed its previous saved place")
 	}
 	for _, sample := range []struct {
 		date   string
@@ -401,12 +453,12 @@ func TestSharedPlacesAndSavedCardioEstimates(t *testing.T) {
 	} {
 		status(t, f.request(t, "POST", "/api/v1/body-metrics", map[string]any{"measuredAt": sample.date, "weightKg": sample.weight}, owner, account.CSRFToken, origin), 201)
 	}
-	session := workouts.Input{ID: uuid.New(), Type: "cardio", Status: "completed", Title: "Treadmill", WorkoutDate: "2026-11-26", PlaceID: place.ID,
+	session := workouts.Input{ID: uuid.New(), Type: "cardio", Status: "completed", Title: "Treadmill", WorkoutDate: "2026-11-26", PlaceID: &place.ID,
 		CardioSegments: []cardio.Segment{{
 			ID: uuid.New(), ActivityType: "treadmill_walk", DurationSeconds: ptr(int32(480)), AverageSpeedKmh: ptr(5.5),
 			InclineValue: ptr(5.0), InclineUnit: ptr("percent"), AutoDistance: true, AutoElevation: true, AutoCalories: true, DistanceMeters: ptr(1.0),
 		}}}
-	response := create(session)
+	response = create(session)
 	status(t, response, 201)
 	stored := decode[workouts.Workout](t, response)
 	values := stored.CardioSegments[0]

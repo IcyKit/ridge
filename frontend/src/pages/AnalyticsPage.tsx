@@ -227,12 +227,12 @@ export const AnalyticsPage: React.FC = () => {
       </div>
 
       <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="overview" className="min-h-10">Обзор</TabsTrigger>
-          <TabsTrigger value="strength" className="min-h-10">Силовая</TabsTrigger>
-          <TabsTrigger value="climbing" className="min-h-10">Скалы</TabsTrigger>
-          <TabsTrigger value="cardio" className="min-h-10">Кардио</TabsTrigger>
-          <TabsTrigger value="body" className="min-h-10">Сон и тело</TabsTrigger>
+        <TabsList className="max-w-full flex-wrap gap-y-1 group-data-horizontal/tabs:h-auto">
+          <TabsTrigger value="overview" className="h-auto min-h-10">Обзор</TabsTrigger>
+          <TabsTrigger value="strength" className="h-auto min-h-10">Силовая</TabsTrigger>
+          <TabsTrigger value="climbing" className="h-auto min-h-10">Скалы</TabsTrigger>
+          <TabsTrigger value="cardio" className="h-auto min-h-10">Кардио</TabsTrigger>
+          <TabsTrigger value="body" className="h-auto min-h-10">Сон и тело</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">

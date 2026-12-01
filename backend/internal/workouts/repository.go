@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 
+	"ridge/internal/places"
 	"ridge/internal/platform"
+	"ridge/internal/platform/store"
+	"ridge/internal/users"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"ridge/internal/platform/store"
 )
 
 const workoutProjection = `SELECT jsonb_build_object(
@@ -101,12 +103,19 @@ func replaceChildren(ctx context.Context, db store.DBTX, w Input) error {
 	return nil
 }
 
-func resolvePlace(ctx context.Context, db store.DBTX, w *Input) error {
+func resolvePlace(ctx context.Context, db store.DBTX, user uuid.UUID, w *Input) error {
 	if w.PlaceID == nil {
+		if w.Location == nil {
+			return nil
+		}
+		place, err := places.Save(ctx, db, user, *w.Location)
+		if err != nil {
+			return err
+		}
+		w.PlaceID, w.Location = &place.ID, &place.Name
 		return nil
 	}
-	var name string
-	err := db.QueryRow(ctx, "SELECT name FROM places WHERE id=$1 FOR KEY SHARE", w.PlaceID).Scan(&name)
+	name, err := store.New(db).SavedPlaceName(ctx, store.SavedPlaceNameParams{UserID: users.DBID(user), ID: users.DBID(*w.PlaceID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return platform.Invalid("placeId", "The selected place is unavailable.")
 	}

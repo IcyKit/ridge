@@ -1,21 +1,32 @@
 package places
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"ridge/internal/auth"
 	"ridge/internal/platform"
+	"ridge/internal/platform/store"
+	"ridge/internal/users"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Place struct {
-	ID   *uuid.UUID `json:"id"`
-	Name string     `json:"name"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func Save(ctx context.Context, db store.DBTX, user uuid.UUID, name string) (Place, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if !platform.ValidText(&name, 160, false) {
+		return Place{}, platform.Invalid("name", "Enter a place name up to 160 characters.")
+	}
+	row, err := store.New(db).SavePlace(ctx, store.SavePlaceParams{UserID: users.DBID(user), Name: name})
+	return Place{ID: row.ID.Bytes, Name: row.Name}, err
 }
 
 func Register(r chi.Router, pool *pgxpool.Pool) {
@@ -26,34 +37,20 @@ func Register(r chi.Router, pool *pgxpool.Pool) {
 			return
 		}
 		q := r.URL.Query()
-		search := strings.ToLower(strings.Join(strings.Fields(q.Get("q")), " "))
+		search := strings.Join(strings.Fields(q.Get("q")), " ")
 		mine := q.Get("mine")
 		if !platform.ValidText(&search, 160, true) || !platform.OneOf(mine, "", "true", "false") {
 			platform.Fail(w, r, &platform.Problem{Status: 400, Code: "invalid_filter", Message: "Invalid place search."})
 			return
 		}
-		rows, err := pool.Query(r.Context(), `
-			SELECT id, name FROM (
-				SELECT DISTINCT ON (key) id, name, key FROM (
-					SELECT p.id, p.name, p.name_key AS key FROM places p
-					WHERE NOT $3::boolean OR EXISTS (SELECT 1 FROM workouts w WHERE w.user_id=$1 AND w.place_id=p.id)
-					UNION ALL
-					SELECT NULL::uuid, location, lower(btrim(location)) FROM workouts
-					WHERE user_id=$1 AND place_id IS NULL AND location IS NOT NULL AND btrim(location)<>''
-				) candidates WHERE strpos(key,$2)>0 OR $2=''
-				ORDER BY key, id NULLS LAST, name
-			) filtered
-			ORDER BY CASE WHEN $4::boolean THEN key END DESC, CASE WHEN NOT $4::boolean THEN key END ASC
-			LIMIT $5 OFFSET $6`, auth.User(r).ID, search, mine == "true", q.Get("sort") == "desc", page.Limit+1, page.Offset)
-		if err != nil {
-			platform.Fail(w, r, err)
-			return
-		}
-		items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Place, error) {
-			var place Place
-			err := row.Scan(&place.ID, &place.Name)
-			return place, err
+		rows, err := store.New(pool).ListSavedPlaces(r.Context(), store.ListSavedPlacesParams{
+			UserID: users.DBID(auth.User(r).ID), Search: search, UsedOnly: mine == "true",
+			Descending: q.Get("sort") == "desc", PageLimit: int32(page.Limit + 1), PageOffset: int32(page.Offset),
 		})
+		items := make([]Place, len(rows))
+		for i, row := range rows {
+			items[i] = Place{ID: row.ID.Bytes, Name: row.Name}
+		}
 		platform.Respond(w, r, 200, platform.Paginate(items, page), err)
 	})
 	r.Post("/places", func(w http.ResponseWriter, r *http.Request) {
@@ -64,17 +61,7 @@ func Register(r chi.Router, pool *pgxpool.Pool) {
 			platform.Fail(w, r, err)
 			return
 		}
-		name := strings.Join(strings.Fields(form.Name), " ")
-		if !platform.ValidText(&name, 160, false) {
-			platform.Fail(w, r, platform.Invalid("name", "Enter a place name up to 160 characters."))
-			return
-		}
-		var place Place
-		// Concurrent submissions reuse the first spelling of the same name.
-		err := pool.QueryRow(r.Context(), `
-			INSERT INTO places (name, name_key) VALUES ($1,$2)
-			ON CONFLICT (name_key) DO UPDATE SET name_key=EXCLUDED.name_key
-			RETURNING id, name`, name, strings.ToLower(name)).Scan(&place.ID, &place.Name)
+		place, err := Save(r.Context(), pool, auth.User(r).ID, form.Name)
 		platform.Respond(w, r, 200, place, err)
 	})
 }

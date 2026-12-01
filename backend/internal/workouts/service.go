@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strconv"
 
 	"ridge/internal/exercises"
@@ -124,7 +123,7 @@ func (s *Service) create(ctx context.Context, user uuid.UUID, form Input, prior 
 		return Workout{}, false, err
 	}
 	defer tx.Rollback(ctx)
-	if err := resolvePlace(ctx, tx, &form); err != nil {
+	if err := resolvePlace(ctx, tx, user, &form); err != nil {
 		return Workout{}, false, err
 	}
 	command, err := tx.Exec(ctx, `INSERT INTO workouts (id,user_id,type,status,title,workout_date,started_at,finished_at,duration_seconds,location,perceived_exertion,notes,creation_payload_hash,place_id)
@@ -189,13 +188,14 @@ func (s *Service) Update(ctx context.Context, user, id uuid.UUID, patch map[stri
 	if err := platform.Overlay(&form, patch); err != nil {
 		return Workout{}, err
 	}
-	if _, hasPlace := patch["placeId"]; !hasPlace && !reflect.DeepEqual(form.Location, previous.Location) {
+	_, hasPlace := patch["placeId"]
+	if _, hasLocation := patch["location"]; hasLocation && !hasPlace {
 		form.PlaceID = nil
 	}
 	if err := form.validate(); err != nil {
 		return Workout{}, err
 	}
-	if err := resolvePlace(ctx, tx, &form); err != nil {
+	if err := resolvePlace(ctx, tx, user, &form); err != nil {
 		return Workout{}, err
 	}
 	if err := validateExercises(ctx, tx, user, form.Exercises, previous.Exercises); err != nil {

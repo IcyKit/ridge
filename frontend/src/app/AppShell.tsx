@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Backpack,
   BarChart3,
   BookOpen,
   CalendarDays,
@@ -44,6 +45,7 @@ import { Sidebar,
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import { useLocalDrafts } from '@/features/workouts/useWorkouts';
 import { useOnline } from '@/shared/lib/offline';
@@ -65,6 +67,15 @@ function resolvePageTitle(pathname: string): string {
 }
 
 export const AppShell: React.FC = () => {
+  return (
+    <SidebarProvider>
+      <AppShellContent />
+    </SidebarProvider>
+  );
+};
+
+function AppShellContent() {
+  const { isMobile, setOpenMobile } = useSidebar();
   const { session } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -72,6 +83,10 @@ export const AppShell: React.FC = () => {
   const localDraftsQuery = useLocalDrafts();
   const dirtyCount = (localDraftsQuery.data ?? []).filter((d) => d.dirty).length;
   const offlineReadOnly = Boolean(session && !session.csrfToken);
+
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   const journalNav = [
     { to: '/', label: 'Обзор', icon: LayoutDashboard, end: true },
@@ -94,10 +109,10 @@ export const AppShell: React.FC = () => {
   ];
 
   return (
-    <SidebarProvider>
+    <>
       <Sidebar collapsible="icon">
         <SidebarHeader className="h-14 justify-center p-2 group-data-[collapsible=icon]:p-0">
-          <Link to="/" className="flex w-full items-center justify-center rounded-md py-1">
+          <Link to="/" onClick={closeMobileSidebar} className="flex w-full items-center justify-center rounded-md py-1">
             <RidgeLogo />
           </Link>
         </SidebarHeader>
@@ -115,7 +130,7 @@ export const AppShell: React.FC = () => {
                   return (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton asChild isActive={active} tooltip={item.label} className="min-h-10">
-                        <NavLink to={item.to} end={item.end}>
+                        <NavLink to={item.to} end={item.end} onClick={closeMobileSidebar}>
                           <Icon className="size-4" />
                           <span className="flex-1">{item.label}</span>
                           {item.badge && (
@@ -142,7 +157,7 @@ export const AppShell: React.FC = () => {
                   return (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton asChild isActive={active} tooltip={item.label} className="min-h-10">
-                        <NavLink to={item.to}>
+                        <NavLink to={item.to} onClick={closeMobileSidebar}>
                           <Icon className="size-4" />
                           <span>{item.label}</span>
                         </NavLink>
@@ -202,26 +217,26 @@ export const AppShell: React.FC = () => {
               <DropdownMenuTrigger asChild>
                 <Button size="sm" className="min-h-10 gap-1.5">
                   <Plus className="size-4" />
-                  <span className="hidden sm:inline">Новая запись</span>
+                  <span className="sr-only sm:not-sr-only">Новая запись</span>
                   <ChevronDown className="size-3.5 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => navigate('/workouts/new?type=strength')}>
                   <Dumbbell className="size-4 mr-2" />
-                  Силовая тренировка
+                  Силовая
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate('/climbing/new')}>
                   <Mountain className="size-4 mr-2" />
-                  Сессия скалолазания
+                  Скалолазание
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate('/workouts/new?type=cardio')}>
                   <Activity className="size-4 mr-2" />
-                  Кардио / бег
+                  Кардио
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate('/workouts/new?type=hiking')}>
-                  <Mountain className="size-4 mr-2" />
-                  Треккинг / выход на природу
+                  <Backpack className="size-4 mr-2" />
+                  Хайкинг
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -234,6 +249,6 @@ export const AppShell: React.FC = () => {
           <Outlet />
         </main>
       </SidebarInset>
-    </SidebarProvider>
+    </>
   );
-};
+}

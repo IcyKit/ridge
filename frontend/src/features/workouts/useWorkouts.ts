@@ -198,6 +198,7 @@ export function useInvalidateWorkouts() {
   return () => {
     void queryClient.invalidateQueries({ queryKey: ['workouts'] });
     void queryClient.invalidateQueries({ queryKey: ['workout'] });
+    void queryClient.invalidateQueries({ queryKey: ['places'] });
     void queryClient.invalidateQueries({ queryKey: ['analytics'] });
     void queryClient.invalidateQueries({ queryKey: ['local-drafts'] });
   };

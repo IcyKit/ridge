@@ -99,7 +99,7 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
             </div>
-            <Button type="submit" disabled={saving} className="min-h-11">
+            <Button type="submit" variant="outline" disabled={saving} className="min-h-11">
               {saving ? 'Сохранение...' : 'Сохранить профиль'}
             </Button>
           </form>
@@ -142,7 +142,7 @@ export const SettingsPage: React.FC = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Button asChild className="min-h-10">
+          <Button asChild variant="outline" className="min-h-10">
             <a href="/api/v1/export/json" download>
               <Download className="size-4 mr-1.5" />
               Полный архив (JSON)

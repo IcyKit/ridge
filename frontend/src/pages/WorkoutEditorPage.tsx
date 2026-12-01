@@ -79,6 +79,17 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
   const [draft, setDraft] = useState<Schema['WorkoutCreate']>(() =>
     createBlankWorkout(initialType, timezone)
   );
+  const placeSearch = React.useDeferredValue(draft.location?.trim() ?? '');
+  const placesQuery = useQuery({
+    queryKey: ['places', owner, placeSearch],
+    enabled: Boolean(owner && session?.csrfToken),
+    queryFn: async ({ signal }) =>
+      result(await api.GET('/api/v1/places', {
+        signal,
+        params: { query: { q: placeSearch, limit: 20 } },
+      })),
+    staleTime: 60_000,
+  });
   const [revision, setRevision] = useState<number | undefined>(undefined);
   const [pendingCreate, setPendingCreate] = useState<Schema['WorkoutCreate'] | undefined>(undefined);
   const [hydratedKey, setHydratedKey] = useState<string>('');
@@ -413,6 +424,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     const nextPayload: Schema['WorkoutCreate'] = {
       ...draft,
       title: resolvedTitle,
+      location: draft.location?.trim() || null,
       status: targetStatus,
       finishedAt: targetStatus === 'completed' ? new Date().toISOString() : draft.finishedAt,
     };
@@ -460,8 +472,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     <div className="space-y-6 max-w-4xl mx-auto pb-16 sm:pb-6">
       <Card>
         <CardHeader className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
+            <div className="flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-2">
               <Select
                 value={draft.type}
                 onValueChange={(v) =>
@@ -471,7 +483,10 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                   }))
                 }
               >
-                <SelectTrigger className="h-10 w-[160px]" aria-label="Тип тренировки">
+                <SelectTrigger
+                  className="h-10 w-[160px] max-md:min-w-0 max-md:w-full max-md:data-[size=default]:h-11"
+                  aria-label="Тип тренировки"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -488,34 +503,38 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 type="date"
                 value={draft.workoutDate}
                 onChange={(e) => mutateDraft((prev) => ({ ...prev, workoutDate: e.target.value }))}
-                className="h-10 w-auto tabular-nums"
+                className="h-10 w-auto tabular-nums max-md:h-11 max-md:min-w-0 max-md:w-full"
               />
 
               {!online && (
-                <Badge variant="outline" className="gap-1">
+                <Badge variant="outline" className="gap-1 max-md:col-span-2">
                   <WifiOff className="size-3" /> Офлайн-режим
                 </Badge>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <Button
                 type="button"
                 variant="outline"
                 disabled={saving}
                 onClick={() => persist('draft')}
-                className="min-h-10 flex-1 sm:flex-initial"
+                className="min-h-10 flex-1 sm:flex-initial max-md:min-h-11 max-md:px-2"
               >
-                {online ? <Save className="size-4 mr-1.5" /> : <RefreshCw className="size-4 mr-1.5" />}
+                {online ? (
+                  <Save className="size-4 mr-1.5 max-md:mr-0 max-[380px]:hidden" />
+                ) : (
+                  <RefreshCw className="size-4 mr-1.5 max-md:mr-0 max-[380px]:hidden" />
+                )}
                 <span>Черновик</span>
               </Button>
               <Button
                 type="button"
                 disabled={saving}
                 onClick={() => persist('completed')}
-                className="min-h-10 flex-1 sm:flex-initial"
+                className="min-h-10 flex-1 sm:flex-initial max-md:min-h-11 max-md:px-2"
               >
-                <Flag className="size-4 mr-1.5" />
+                <Flag className="size-4 mr-1.5 max-md:mr-0 max-[380px]:hidden" />
                 <span>Завершить</span>
               </Button>
               <Button
@@ -525,7 +544,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 disabled={saving}
                 onClick={handleDeleteWorkout}
                 aria-label="Удалить тренировку"
-                className="h-10 w-10 shrink-0"
+                className="h-10 w-10 shrink-0 max-md:size-11"
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -550,18 +569,21 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 <Label htmlFor="workout-location">Место</Label>
                 <Input
                   id="workout-location"
+                  list="workout-saved-places"
+                  autoComplete="off"
+                  maxLength={160}
                   value={draft.location ?? ''}
-                  onChange={(e) =>
-                    mutateDraft((prev) => ({
-                      ...prev,
-                      location: e.target.value || null,
-                      placeId: null,
-                    }))
-                  }
+                  onChange={(e) => {
+                    const location = e.target.value || null;
+                    mutateDraft((prev) => ({ ...prev, location, placeId: null }));
+                  }}
                   placeholder="Место (зал, скалодром, парк)"
                   aria-label="Место"
                   className="h-11"
                 />
+                <datalist id="workout-saved-places">
+                  {placesQuery.data?.items.map((place) => <option key={place.id} value={place.name} />)}
+                </datalist>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="workout-duration">Длительность (мин, опционально)</Label>
@@ -635,7 +657,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
 
       {draft.type !== 'climbing' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between max-md:flex-col max-md:items-stretch max-md:gap-2 max-md:px-6">
             <h2 className="text-lg font-semibold">Упражнения ({draft.exercises.length})</h2>
             <Button type="button" onClick={() => setPickerOpen(true)} className="min-h-11">
               <Plus className="size-4 mr-1.5" />
@@ -695,7 +717,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                   )}
                 >
                   <CardHeader className="pb-0">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 max-md:items-center">
                       <button
                         type="button"
                         onPointerDown={(e) => startExerciseDrag(e, row.id, idx)}
@@ -710,7 +732,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                         }}
                         aria-label={`Перетащить упражнение ${def?.name ?? ''}`}
                         title="Перетащите, чтобы изменить порядок"
-                        className="mt-0.5 inline-flex h-8 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
+                        className="mt-0.5 inline-flex h-8 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none max-md:mt-0 max-md:h-11"
                       >
                         <GripVertical className="size-4" />
                       </button>
@@ -737,7 +759,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-10 w-10 text-destructive"
+                          className="h-10 w-10 text-destructive max-md:size-11"
                           onClick={() => handleDeleteExercise(row, def?.name ?? 'Упражнение', idx)}
                           aria-label={`Удалить упражнение ${def?.name ?? ''}`}
                         >
@@ -747,7 +769,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-10 w-10"
+                          className="h-10 w-10 max-md:size-11"
                           onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
                           aria-label={isExpanded ? 'Свернуть' : 'Раскрыть'}
                         >
@@ -790,7 +812,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-10 w-10"
+                                className="h-10 w-10 max-md:size-11"
                                 onClick={() => duplicateSet(row.id, s)}
                                 aria-label="Дублировать подход"
                               >
@@ -801,7 +823,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                                   type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="h-10 w-10 text-destructive"
+                                  className="h-10 w-10 text-destructive max-md:size-11"
                                   onClick={() => removeSet(row.id, s.id)}
                                   aria-label="Удалить подход"
                                 >
@@ -898,7 +920,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                         </div>
                       ))}
 
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 max-md:flex-col max-md:items-stretch">
                         <Button
                           type="button"
                           variant="outline"

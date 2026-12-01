@@ -121,14 +121,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List available places
-         * @description Searches the shared catalog and this account's previous private locations.
+         * List personal workout places
+         * @description Searches only the authenticated account's saved places.
          */
         get: operations["listPlaces"];
         put?: never;
         /**
-         * Publish a place name
-         * @description Saves a shared name or returns the existing match after case and whitespace normalization.
+         * Save a personal place
+         * @description Saves the name for the authenticated account or returns its existing match after case and whitespace normalization.
          */
         post: operations["createPlace"];
         delete?: never;
@@ -615,8 +615,11 @@ export interface components {
             autoCalories?: boolean;
         };
         Place: {
-            /** @description Shared catalog identifier. Null for this account's private workout location. */
-            id: string | null;
+            /**
+             * Format: uuid
+             * @description Identifier in the authenticated account's saved places.
+             */
+            id: string;
             name: string;
         };
         PlacePage: {
@@ -634,7 +637,7 @@ export interface components {
             startedAt?: string | null;
             finishedAt?: string | null;
             durationSeconds?: number | null;
-            /** @description Shared place identifier. The server uses its canonical display name. Null leaves a private text location. */
+            /** @description Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name. */
             placeId?: string | null;
             location?: string | null;
             perceivedExertion?: number | null;
@@ -657,7 +660,7 @@ export interface components {
             startedAt?: string | null;
             finishedAt?: string | null;
             durationSeconds?: number | null;
-            /** @description Shared place identifier. The server uses its canonical display name. Null leaves a private text location. */
+            /** @description Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name. */
             placeId?: string | null;
             location?: string | null;
             perceivedExertion?: number | null;
@@ -679,7 +682,7 @@ export interface components {
             startedAt?: string | null;
             finishedAt?: string | null;
             durationSeconds?: number | null;
-            /** @description Shared place identifier. The server uses its canonical display name. Null leaves a private text location. */
+            /** @description Personal place identifier. When omitted or null, a supplied location is saved in this account and reused by name. */
             placeId?: string | null;
             location?: string | null;
             perceivedExertion?: number | null;
@@ -1122,7 +1125,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                /** @description Only places used by this account. */
+                /** @description Restrict results to saved places currently used by a workout. All results are private to the account. */
                 mine?: boolean;
                 cursor?: string;
                 limit?: number;
@@ -1162,7 +1165,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Shared place */
+            /** @description Personal place */
             200: {
                 headers: {
                     [name: string]: unknown;

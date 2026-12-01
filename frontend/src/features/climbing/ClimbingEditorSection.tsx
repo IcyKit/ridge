@@ -125,10 +125,14 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
               value={climbingType}
               onValueChange={(v) => v && setClimbingType(v as ClimbingType)}
               variant="outline"
-              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-md:w-full max-md:grid-cols-2"
             >
               {(['bouldering', 'auto_belay', 'top_rope', 'lead'] as ClimbingType[]).map((t) => (
-                <ToggleGroupItem key={t} value={t} className="min-h-10 text-xs">
+                <ToggleGroupItem
+                  key={t}
+                  value={t}
+                  className="min-h-10 text-xs max-md:min-h-11 max-md:min-w-0 max-md:whitespace-normal"
+                >
                   {CLIMBING_TYPE_LABELS[t]}
                 </ToggleGroupItem>
               ))}
@@ -147,10 +151,14 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
               value={gradeNum}
               onValueChange={(v) => v && setGradeNum(v as (typeof GRADE_NUMBERS)[number])}
               variant="outline"
-              className="grid grid-cols-5 gap-1.5"
+              className="grid grid-cols-5 gap-1.5 max-md:w-full"
             >
               {GRADE_NUMBERS.map((num) => (
-                <ToggleGroupItem key={num} value={num} className="min-h-10">
+                <ToggleGroupItem
+                  key={num}
+                  value={num}
+                  className="min-h-10 max-md:min-h-11 max-md:min-w-0 max-md:px-0"
+                >
                   {num}
                 </ToggleGroupItem>
               ))}
@@ -160,10 +168,14 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
               value={gradeLetter}
               onValueChange={(v) => v && setGradeLetter(v as (typeof GRADE_LETTERS)[number])}
               variant="outline"
-              className="grid grid-cols-6 gap-1.5"
+              className="grid grid-cols-6 gap-1.5 max-md:w-full"
             >
               {GRADE_LETTERS.map((letVal) => (
-                <ToggleGroupItem key={letVal} value={letVal} className="min-h-10">
+                <ToggleGroupItem
+                  key={letVal}
+                  value={letVal}
+                  className="min-h-10 max-md:min-h-11 max-md:min-w-0 max-md:px-0"
+                >
                   {letVal}
                 </ToggleGroupItem>
               ))}
@@ -193,7 +205,10 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
               className="sm:col-span-2 h-11"
             />
             <Select value={style} onValueChange={(v) => setStyle(v as AscentStyle)}>
-              <SelectTrigger className="h-11" aria-label="Стиль прохождения">
+              <SelectTrigger
+                className="h-11 max-md:w-full max-md:data-[size=default]:h-11"
+                aria-label="Стиль прохождения"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -211,18 +226,18 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
               type="button"
               variant="outline"
               onClick={() => addAttempt('incomplete')}
-              className="min-h-11"
+              className="min-h-11 max-md:px-2 max-md:whitespace-normal"
             >
-              <X className="size-4 mr-1.5" />
-              Срыв / попытка
+              <X className="size-4 mr-1.5 max-md:mr-0" />
+              <span>Срыв / попытка</span>
             </Button>
             <Button
               type="button"
               onClick={() => addAttempt('completed')}
-              className="min-h-11"
+              className="min-h-11 max-md:px-2 max-md:whitespace-normal"
             >
-              <Check className="size-4 mr-1.5" />
-              Трасса пройдена
+              <Check className="size-4 mr-1.5 max-md:mr-0" />
+              <span>Трасса пройдена</span>
             </Button>
           </div>
         </CardContent>
@@ -261,7 +276,7 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
                     size="sm"
                     variant={a.result === 'completed' ? 'default' : 'outline'}
                     onClick={() => toggleResult(a.id)}
-                    className="min-h-9"
+                    className="min-h-9 max-md:min-h-11"
                   >
                     {a.result === 'completed' ? 'Пройдено' : 'Срыв'}
                   </Button>
@@ -271,7 +286,7 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
                     size="icon"
                     onClick={() => removeAttempt(a.id)}
                     aria-label="Удалить попытку"
-                    className="h-9 w-9 text-destructive"
+                    className="h-9 w-9 text-destructive max-md:size-11"
                   >
                     <Trash2 className="size-4" />
                   </Button>
