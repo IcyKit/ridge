@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import { cn } from 'cn';
 import { AlertCircle, Eye, EyeOff, Lock, UserPlus } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -141,9 +142,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
                 key={tab.id}
                 type="button"
                 size="sm"
-                variant={mode === tab.id ? 'secondary' : 'ghost'}
+                variant="ghost"
                 onClick={() => switchMode(tab.id)}
-                className="w-full"
+                className={cn(
+                  'w-full',
+                  mode === tab.id
+                    ? 'bg-background text-foreground shadow-xs hover:bg-background'
+                    : 'text-muted-foreground'
+                )}
               >
                 {tab.label}
               </Button>

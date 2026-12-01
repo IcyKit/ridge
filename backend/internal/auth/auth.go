@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -103,7 +104,22 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 	})
 }
 
-func (a *Auth) sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == a.origin }
+func (a *Auth) sameOrigin(r *http.Request) bool {
+	got := r.Header.Get("Origin")
+	if got == a.origin {
+		return true
+	}
+	if a.secure {
+		return false
+	}
+	expected, errExp := url.Parse(a.origin)
+	actual, errAct := url.Parse(got)
+	if errExp != nil || errAct != nil || actual.Scheme != expected.Scheme || actual.Port() != expected.Port() {
+		return false
+	}
+	isLoopback := func(host string) bool { return host == "127.0.0.1" || host == "localhost" }
+	return isLoopback(expected.Hostname()) && isLoopback(actual.Hostname())
+}
 
 func csrf(token []byte) string {
 	mac := hmac.New(sha256.New, token)

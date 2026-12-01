@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   HeartPulse,
   Mountain,
@@ -62,7 +64,8 @@ export const DashboardPage: React.FC = () => {
   const invalidate = useInvalidateWorkouts();
   const timezone = session?.user.timezone ?? 'Europe/Moscow';
   const today = localDay(timezone);
-  const weekStart = startOfWeek(today);
+  const [weekOffset, setWeekOffset] = React.useState(0);
+  const weekStart = addDays(startOfWeek(today), weekOffset * 7);
   const weekEnd = addDays(weekStart, 6);
 
   const localDraftsQuery = useLocalDrafts();
@@ -439,11 +442,34 @@ export const DashboardPage: React.FC = () => {
           </Card>
 
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Активность недели</CardTitle>
-              <CardDescription>
-                {displayDay(weekStart)} — {displayDay(weekEnd)}
-              </CardDescription>
+            <CardHeader className="pb-2 flex flex-row items-start justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">Активность недели</CardTitle>
+                <CardDescription>
+                  {displayDay(weekStart)} — {displayDay(weekEnd)}
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setWeekOffset((w) => w - 1)}
+                  aria-label="Предыдущая неделя"
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  disabled={weekOffset >= 0}
+                  onClick={() => setWeekOffset((w) => Math.min(0, w + 1))}
+                  aria-label="Следующая неделя"
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <ChartContainer config={weekChartConfig} className="h-[160px] w-full">

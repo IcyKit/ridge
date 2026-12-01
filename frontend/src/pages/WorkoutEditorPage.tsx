@@ -498,13 +498,13 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:flex gap-2">
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 disabled={saving}
                 onClick={() => persist('draft')}
-                className="min-h-10"
+                className="min-h-10 flex-1 sm:flex-initial"
               >
                 {online ? <Save className="size-4 mr-1.5" /> : <RefreshCw className="size-4 mr-1.5" />}
                 <span>Черновик</span>
@@ -513,19 +513,21 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={() => persist('completed')}
-                className="min-h-10"
+                className="min-h-10 flex-1 sm:flex-initial"
               >
                 <Flag className="size-4 mr-1.5" />
                 <span>Завершить</span>
               </Button>
               <Button
                 type="button"
+                variant="destructive"
+                size="icon"
                 disabled={saving}
                 onClick={handleDeleteWorkout}
-                className="min-h-10 col-span-2 sm:col-span-1 bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700"
+                aria-label="Удалить тренировку"
+                className="h-10 w-10 shrink-0"
               >
-                <Trash2 className="size-4 mr-1.5 text-white" />
-                <span>Удалить</span>
+                <Trash2 className="size-4" />
               </Button>
             </div>
           </div>

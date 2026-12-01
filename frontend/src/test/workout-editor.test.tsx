@@ -113,7 +113,7 @@ describe('WorkoutEditorPage Granite interactions', () => {
     expect(screen.getByLabelText('Повторы')).toBeInTheDocument();
     expect(screen.getByLabelText('Сторона')).toBeInTheDocument();
     expect(screen.queryByLabelText('Доп. вес (кг)')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Удалить тренировку' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Перетащить упражнение Зашагивания на тумбу/i })).toBeInTheDocument();
 
     // Duplicate set

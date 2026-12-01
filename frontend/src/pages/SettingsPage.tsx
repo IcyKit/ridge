@@ -159,9 +159,9 @@ export const SettingsPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="p-5 flex items-center justify-between gap-4">
-          <div>
+      <Card className="py-4">
+        <CardContent className="flex-row items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="font-medium text-sm">Сессия аккаунта</div>
             <div className="text-xs text-muted-foreground">Завершить сессию на этом устройстве</div>
           </div>
@@ -169,7 +169,7 @@ export const SettingsPage: React.FC = () => {
             type="button"
             variant="destructive"
             onClick={() => void logout().catch((e) => setError(errorMessage(e)))}
-            className="min-h-11"
+            className="min-h-10 shrink-0"
           >
             <LogOut className="size-4 mr-1.5" />
             Выйти
