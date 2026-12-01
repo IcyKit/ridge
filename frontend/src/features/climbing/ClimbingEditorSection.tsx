@@ -282,11 +282,11 @@ export const ClimbingEditorSection: React.FC<ClimbingEditorSectionProps> = ({
         </Card>
       )}
 
-      <Card>
-        <CardContent className="pt-4">
+      <Card className="py-2">
+        <CardContent>
           <Accordion type="single" collapsible>
             <AccordionItem value="ctx" className="border-none">
-              <AccordionTrigger className="py-2 text-sm">
+              <AccordionTrigger className="py-3 text-sm">
                 Контекст сессии (усталость пальцев, страх высоты, тренер)
               </AccordionTrigger>
               <AccordionContent className="space-y-3 pt-2">

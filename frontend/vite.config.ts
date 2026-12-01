@@ -16,7 +16,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'ridge-192.png', 'ridge-512.png', 'ridge-apple.png'],
+      includeAssets: ['favicon.png', 'ridge-192.png', 'ridge-512.png', 'ridge-apple.png'],
       manifest: {
         name: 'RIDGE — Личный тренировочный дневник',
         short_name: 'RIDGE',

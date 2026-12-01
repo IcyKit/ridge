@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
 import {
   ArrowDown,
-  ArrowUp,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Dumbbell,
   Flag,
+  GripVertical,
   Minus,
   Plus,
   RefreshCw,
@@ -27,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { SIDE_LABELS, WORKOUT_TYPE_LABELS } from '@/entities/labels';
+import { WORKOUT_TYPE_LABELS } from '@/entities/labels';
 import { ClimbingEditorSection } from '@/features/climbing/ClimbingEditorSection';
 import { CardioSegmentList } from '@/features/workouts/CardioSegmentList';
 import { ExercisePickerDialog } from '@/features/workouts/ExercisePickerDialog';
@@ -39,8 +40,8 @@ import {
   useExerciseCatalog,
   useInvalidateWorkouts,
 } from '@/features/workouts/useWorkouts';
-import { api, errorMessage, result, type Schema } from '@/shared/api/client';
-import { readDraft, useOnline } from '@/shared/lib/offline';
+import { api, ApiError, errorMessage, result, type Schema } from '@/shared/api/client';
+import { forgetDraft, readDraft, useOnline } from '@/shared/lib/offline';
 
 interface WorkoutEditorPageProps {
   defaultType?: Schema['Workout']['type'];
@@ -90,6 +91,12 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
   const [saving, setSaving] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [dragState, setDragState] = useState<{
+    id: string;
+    fromIdx: number;
+    overIdx: number;
+  } | null>(null);
 
   useEffect(() => {
     const targetKey = id ?? `new-${initialType}`;
@@ -203,18 +210,80 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     }
   };
 
-  const moveExercise = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= draft.exercises.length) return;
+  const reorderExercises = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= draft.exercises.length ||
+      toIdx >= draft.exercises.length
+    ) {
+      return;
+    }
     mutateDraft((prev) => {
       const copy = [...prev.exercises];
-      const [item] = copy.splice(idx, 1);
-      copy.splice(target, 0, item);
+      const [item] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, item);
       return {
         ...prev,
         exercises: copy.map((e, i) => ({ ...e, position: i + 1 })),
       };
     });
+  };
+
+  const startExerciseDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    rowId: string,
+    fromIdx: number
+  ) => {
+    if (e.button !== 0 || draft.exercises.length < 2) return;
+    e.preventDefault();
+
+    const midpoints = draft.exercises.map((ex) => {
+      const rect = cardRefs.current[ex.id]?.getBoundingClientRect();
+      return rect ? rect.top + rect.height / 2 : null;
+    });
+
+    let latestOverIdx = fromIdx;
+    setDragState({ id: rowId, fromIdx, overIdx: fromIdx });
+
+    const computeTarget = (clientY: number) => {
+      let target = fromIdx;
+      for (let i = 0; i < midpoints.length; i++) {
+        const mid = midpoints[i];
+        if (mid == null) continue;
+        if (i < fromIdx && clientY < mid) {
+          target = i;
+          break;
+        }
+        if (i > fromIdx && clientY > mid) {
+          target = i;
+        }
+      }
+      return target;
+    };
+
+    const handleMove = (ev: PointerEvent) => {
+      const nextOver = computeTarget(ev.clientY);
+      if (nextOver !== latestOverIdx) {
+        latestOverIdx = nextOver;
+        setDragState({ id: rowId, fromIdx, overIdx: nextOver });
+      }
+    };
+
+    const finishDrag = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      setDragState(null);
+      if (latestOverIdx !== fromIdx) {
+        reorderExercises(fromIdx, latestOverIdx);
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
   };
 
   const updateSet = (
@@ -299,8 +368,41 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     }));
   };
 
-  const cycleSide = (cur: Schema['ExerciseSet']['side']): Schema['ExerciseSet']['side'] =>
-    cur === 'both' ? 'left' : cur === 'left' ? 'right' : 'both';
+  const handleDeleteWorkout = async () => {
+    const hasServerRecord = Boolean(id && revision !== undefined);
+    const confirmed = window.confirm(
+      hasServerRecord
+        ? `Удалить тренировку «${draft.title || DEFAULT_WORKOUT_TITLES[draft.type]}» безвозвратно?`
+        : 'Удалить текущую тренировку и очистить черновик?'
+    );
+    if (!confirmed) return;
+
+    setSaving(true);
+    setErrorNotice(null);
+    setStatusNotice(null);
+    try {
+      if (hasServerRecord && id) {
+        const res = await api.DELETE('/api/v1/workouts/{id}', {
+          params: {
+            path: { id },
+            header: { 'If-Match': `"${revision}"` },
+          },
+        });
+        if (!res.response.ok) {
+          throw new ApiError(res.response.status, res.error);
+        }
+      }
+      if (owner) {
+        await forgetDraft(owner, draft.id).catch(() => undefined);
+      }
+      invalidate();
+      navigate('/history');
+    } catch (err) {
+      setErrorNotice(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const persist = async (targetStatus: Schema['Workout']['status']) => {
     setSaving(true);
@@ -415,6 +517,15 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
               >
                 <Flag className="size-4 mr-1.5" />
                 <span>Завершить</span>
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={handleDeleteWorkout}
+                className="min-h-10 col-span-2 sm:col-span-1 bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700"
+              >
+                <Trash2 className="size-4 mr-1.5 text-white" />
+                <span>Удалить</span>
               </Button>
             </div>
           </div>
@@ -558,10 +669,50 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
               const allowed = def?.measurementConfig.allowed ?? ['repetitions', 'weightKg'];
               const isUnilateral = def?.measurementConfig.sideMode === 'unilateral';
 
+              const isDragging = dragState?.id === row.id;
+              const isDropBefore =
+                dragState !== null &&
+                dragState.overIdx === idx &&
+                dragState.fromIdx > idx;
+              const isDropAfter =
+                dragState !== null &&
+                dragState.overIdx === idx &&
+                dragState.fromIdx < idx;
+
               return (
-                <Card key={row.id}>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between gap-3">
+                <Card
+                  key={row.id}
+                  ref={(el) => {
+                    cardRefs.current[row.id] = el;
+                  }}
+                  className={cn(
+                    !isExpanded && 'py-4',
+                    isDragging && 'opacity-60 ring-2 ring-primary',
+                    isDropBefore && 'border-t-2 border-t-primary',
+                    isDropAfter && 'border-b-2 border-b-primary'
+                  )}
+                >
+                  <CardHeader className="pb-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onPointerDown={(e) => startExerciseDrag(e, row.id, idx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowUp' && idx > 0) {
+                            e.preventDefault();
+                            reorderExercises(idx, idx - 1);
+                          } else if (e.key === 'ArrowDown' && idx < draft.exercises.length - 1) {
+                            e.preventDefault();
+                            reorderExercises(idx, idx + 1);
+                          }
+                        }}
+                        aria-label={`Перетащить упражнение ${def?.name ?? ''}`}
+                        title="Перетащите, чтобы изменить порядок"
+                        className="mt-0.5 inline-flex h-8 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
+                      >
+                        <GripVertical className="size-4" />
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
@@ -580,30 +731,6 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {idx > 0 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-9 w-9 hidden sm:inline-flex"
-                            onClick={() => moveExercise(idx, -1)}
-                            aria-label="Переместить вверх"
-                          >
-                            <ArrowUp className="size-4" />
-                          </Button>
-                        )}
-                        {idx < draft.exercises.length - 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-9 w-9 hidden sm:inline-flex"
-                            onClick={() => moveExercise(idx, 1)}
-                            aria-label="Переместить вниз"
-                          >
-                            <ArrowDown className="size-4" />
-                          </Button>
-                        )}
                         <Button
                           type="button"
                           variant="ghost"
@@ -654,17 +781,6 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                               <span className="text-xs font-medium text-muted-foreground">
                                 Подход {s.setNumber}
                               </span>
-                              {(isUnilateral || allowed.includes('side')) && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => updateSet(row.id, s.id, { side: cycleSide(s.side) })}
-                                  className="h-9"
-                                >
-                                  {SIDE_LABELS[s.side]}
-                                </Button>
-                              )}
                             </div>
 
                             <div className="flex items-center gap-1">
@@ -694,6 +810,34 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {(isUnilateral || allowed.includes('side')) && (
+                              <div className="space-y-1">
+                                <Label htmlFor={`${s.id}-side`} className="text-xs">
+                                  Сторона
+                                </Label>
+                                <Select
+                                  value={s.side === 'not_applicable' ? 'both' : s.side}
+                                  onValueChange={(val) =>
+                                    updateSet(row.id, s.id, {
+                                      side: val as Schema['ExerciseSet']['side'],
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger
+                                    id={`${s.id}-side`}
+                                    className="h-11 w-full"
+                                    aria-label="Сторона"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="left">Левая</SelectItem>
+                                    <SelectItem value="right">Правая</SelectItem>
+                                    <SelectItem value="both">Обе</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            )}
                             {allowed.includes('platformHeightCm') && (
                               <MetricStepperInput
                                 id={`${s.id}-height`}

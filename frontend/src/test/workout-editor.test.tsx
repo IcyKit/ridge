@@ -108,10 +108,13 @@ describe('WorkoutEditorPage Granite interactions', () => {
     await waitFor(() => expect(screen.getByText('Зашагивания на тумбу')).toBeInTheDocument());
     await user.click(screen.getByText('Зашагивания на тумбу'));
 
-    // Step-ups displays Height & Repetitions, NOT Weight
+    // Step-ups displays Height, Repetitions, and Side select, NOT Weight
     expect(screen.getByLabelText('Высота (см)')).toBeInTheDocument();
     expect(screen.getByLabelText('Повторы')).toBeInTheDocument();
+    expect(screen.getByLabelText('Сторона')).toBeInTheDocument();
     expect(screen.queryByLabelText('Доп. вес (кг)')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Перетащить упражнение Зашагивания на тумбу/i })).toBeInTheDocument();
 
     // Duplicate set
     await user.click(screen.getByRole('button', { name: 'Дублировать подход' }));

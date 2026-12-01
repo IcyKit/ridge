@@ -31,8 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
-import {
-  Sidebar,
+import { Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -97,9 +96,9 @@ export const AppShell: React.FC = () => {
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
-        <SidebarHeader className="p-3">
-          <Link to="/" className="px-1 block">
-            <RidgeLogo showTagline />
+        <SidebarHeader className="h-14 justify-center p-2 group-data-[collapsible=icon]:p-0">
+          <Link to="/" className="flex w-full items-center justify-center rounded-md py-1">
+            <RidgeLogo />
           </Link>
         </SidebarHeader>
         <Separator />
@@ -156,7 +155,7 @@ export const AppShell: React.FC = () => {
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="p-3">
+        <SidebarFooter className="p-3 group-data-[collapsible=icon]:hidden">
           <div className="px-2 py-2 rounded-md border bg-card text-xs space-y-0.5">
             <div className="font-medium text-foreground truncate">
               {session?.user.displayName || 'Атлет'}
@@ -170,7 +169,6 @@ export const AppShell: React.FC = () => {
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background px-4">
           <div className="flex items-center gap-2 min-w-0">
             <SidebarTrigger className="h-10 w-10" />
-            <Separator orientation="vertical" className="h-5" />
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden sm:inline-flex">

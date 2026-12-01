@@ -53,7 +53,7 @@ export const INCLINE_UNIT_LABELS: Record<NonNullable<Schema['CardioSegment']['in
 };
 
 export const SIDE_LABELS: Record<Schema['ExerciseSet']['side'], string> = {
-  both: 'Обе / стор.',
+  both: 'Обе',
   left: 'Левая',
   right: 'Правая',
   not_applicable: '—',

@@ -130,7 +130,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
     <div className="min-h-screen w-full bg-background text-foreground flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-4">
-          <RidgeLogo showTagline />
+          <RidgeLogo />
 
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
             {([
