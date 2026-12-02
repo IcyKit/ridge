@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import React, { useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import {
   ArrowDown,
   Check,
+  Circle,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -28,7 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { WORKOUT_TYPE_LABELS } from '@/entities/labels';
+import { METRIC_LABELS, WORKOUT_TYPE_LABELS } from '@/entities/labels';
 import { ClimbingEditorSection } from '@/features/climbing/ClimbingEditorSection';
 import { CardioSegmentList } from '@/features/workouts/CardioSegmentList';
 import { ExercisePickerDialog } from '@/features/workouts/ExercisePickerDialog';
@@ -47,38 +48,123 @@ interface WorkoutEditorPageProps {
   defaultType?: Schema['Workout']['type'];
 }
 
-export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
-  defaultType = 'strength',
-}) => {
+type UndoDeletion =
+  | { kind: 'exercise'; row: Schema['WorkoutExercise']; name: string; index: number }
+  | { kind: 'set'; rowId: string; set: Schema['ExerciseSet']; index: number };
+
+function createBlankSet(setNumber: number, side: Schema['ExerciseSet']['side']): Schema['ExerciseSet'] {
+  return {
+    id: crypto.randomUUID(),
+    setNumber,
+    repetitions: null,
+    weightKg: null,
+    durationSeconds: null,
+    platformHeightCm: null,
+    distanceMeters: null,
+    rpe: null,
+    restSeconds: null,
+    side,
+    isWarmup: false,
+    isCompleted: false,
+  };
+}
+
+export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({ defaultType = 'strength' }) => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
+  const { session } = useAuth();
+  const requestedType = searchParams.get('type');
+  const initialType = requestedType && Object.hasOwn(WORKOUT_TYPE_LABELS, requestedType)
+    ? requestedType as Schema['Workout']['type']
+    : defaultType;
+
+  const key = JSON.stringify([session?.user.id, id ?? initialType]);
+  return id ? <ExistingWorkoutEditor key={key} id={id} /> : <WorkoutEditor key={key} initialType={initialType} />;
+};
+
+function ExistingWorkoutEditor({ id }: { id: string }) {
+  const { session } = useAuth();
+  const owner = session?.user.id ?? '';
+  const online = useOnline();
+  const localDraftQuery = useQuery({
+    queryKey: ['workout-editor-draft', owner, id],
+    enabled: Boolean(owner),
+    queryFn: async () => (await readDraft(owner, id)) ?? null,
+    networkMode: 'always',
+    retry: false,
+    gcTime: 0,
+  });
+  const remoteQuery = useQuery({
+    queryKey: ['workout', id],
+    queryFn: async ({ signal }) =>
+      result(await api.GET('/api/v1/workouts/{id}', { params: { path: { id } }, signal })),
+    retry: (count, error) => count === 0 && !(error instanceof ApiError && error.status === 404),
+  });
+
+  if (!localDraftQuery.isPending) {
+    const local = localDraftQuery.data;
+    const remote = remoteQuery.data;
+    if (local?.dirty && local.input.id === id) {
+      return <WorkoutEditor id={id} initialType={local.input.type} initialDraft={local.input}
+        initialRevision={local.revision} initialPendingCreate={local.pendingCreate} restoredLocally />;
+    }
+    if (remote?.id === id) {
+      const { revision, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = remote;
+      return <WorkoutEditor id={id} initialType={input.type} initialDraft={input} initialRevision={revision} />;
+    }
+  }
+
+  const resolving = localDraftQuery.isPending || (online && remoteQuery.isFetching);
+  const notFound = remoteQuery.error instanceof ApiError && remoteQuery.error.status === 404;
+  return (
+    <Card className="max-w-4xl mx-auto">
+      <CardHeader>
+        <CardTitle role="heading" aria-level={1}>
+          {resolving ? 'Загрузка тренировки…' : notFound ? 'Тренировка не найдена' : 'Не удалось загрузить тренировку'}
+        </CardTitle>
+      </CardHeader>
+      {!resolving && (
+        <CardContent className="items-start">
+          <p className="text-sm text-muted-foreground" role="status">
+            {!online ? 'Подключитесь к сети, чтобы открыть тренировку.' :
+              notFound ? 'Эта запись недоступна. Другие тренировки можно открыть в журнале.' :
+              'Повторите загрузку или вернитесь в журнал.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {!notFound && (
+              <Button type="button" variant="secondary" disabled={!online}
+                onClick={() => { void remoteQuery.refetch(); }}>
+                Повторить загрузку
+              </Button>
+            )}
+            <Button asChild variant="outline"><Link to="/history">Открыть журнал</Link></Button>
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+function WorkoutEditor({
+  id, initialType, initialDraft, initialRevision, initialPendingCreate, restoredLocally = false,
+}: {
+  id?: string;
+  initialType: Schema['Workout']['type'];
+  initialDraft?: Schema['WorkoutCreate'];
+  initialRevision?: number;
+  initialPendingCreate?: Schema['WorkoutCreate'];
+  restoredLocally?: boolean;
+}) {
   const navigate = useNavigate();
   const { session } = useAuth();
   const owner = session?.user.id ?? '';
   const timezone = session?.user.timezone ?? 'Europe/Moscow';
   const online = useOnline();
   const invalidate = useInvalidateWorkouts();
-
-  const initialType =
-    (searchParams.get('type') as Schema['Workout']['type'] | null) ?? defaultType;
-
-  const catalogQuery = useExerciseCatalog();
+  const catalogQuery = useExerciseCatalog(true);
   const exercises = catalogQuery.data ?? [];
-
-  const remoteQuery = useQuery({
-    queryKey: ['workout', id],
-    enabled: Boolean(id),
-    queryFn: async () =>
-      result(
-        await api.GET('/api/v1/workouts/{id}', {
-          params: { path: { id: id! } },
-        })
-      ),
-  });
-
-  const [draft, setDraft] = useState<Schema['WorkoutCreate']>(() =>
-    createBlankWorkout(initialType, timezone)
-  );
+  const [draft, setDraft] = useState(() => initialDraft ?? createBlankWorkout(initialType, timezone));
+  const draftRef = useRef(draft);
   const placeSearch = React.useDeferredValue(draft.location?.trim() ?? '');
   const placesQuery = useQuery({
     queryKey: ['places', owner, placeSearch],
@@ -90,17 +176,18 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
       })),
     staleTime: 60_000,
   });
-  const [revision, setRevision] = useState<number | undefined>(undefined);
-  const [pendingCreate, setPendingCreate] = useState<Schema['WorkoutCreate'] | undefined>(undefined);
-  const [hydratedKey, setHydratedKey] = useState<string>('');
-  const [expandedRowId, setExpandedRowId] = useState<string>('');
+  const [revision, setRevision] = useState(initialRevision);
+  const [pendingCreate, setPendingCreate] = useState(initialPendingCreate);
+  const [expandedRowId, setExpandedRowId] = useState(draft.exercises[0]?.id ?? '');
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [undoSnapshot, setUndoSnapshot] = useState<{
-    name: string;
-    list: Schema['WorkoutExercise'][];
-  } | null>(null);
+  const pickerTrigger = useRef<HTMLButtonElement | null>(null);
+  const [undoDeletion, setUndoDeletion] = useState<UndoDeletion | null>(null);
+  const [setError, setSetError] = useState<{ id: string; message: string } | null>(null);
+  const operationInProgress = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(
+    restoredLocally ? 'Восстановлен несинхронизированный локальный черновик.' : null
+  );
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [dragState, setDragState] = useState<{
@@ -109,89 +196,24 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     overIdx: number;
   } | null>(null);
 
-  useEffect(() => {
-    const targetKey = id ?? `new-${initialType}`;
-    if (!owner || hydratedKey === targetKey) return;
-
-    let cancelled = false;
-    (async () => {
-      if (id) {
-        const local = await readDraft(owner, id).catch(() => undefined);
-        if (cancelled) return;
-        if (local && local.dirty) {
-          setDraft(local.input);
-          setRevision(local.revision);
-          setPendingCreate(local.pendingCreate);
-          setExpandedRowId(local.input.exercises[0]?.id ?? '');
-          setStatusNotice('Восстановлен несинхронизированный локальный черновик.');
-          setHydratedKey(targetKey);
-          return;
-        }
-        if (remoteQuery.data) {
-          const w = remoteQuery.data;
-          setDraft({
-            id: w.id,
-            type: w.type,
-            status: w.status,
-            title: w.title,
-            workoutDate: w.workoutDate,
-            startedAt: w.startedAt ?? null,
-            finishedAt: w.finishedAt ?? null,
-            durationSeconds: w.durationSeconds ?? null,
-            placeId: w.placeId ?? null,
-            location: w.location ?? null,
-            perceivedExertion: w.perceivedExertion ?? null,
-            notes: w.notes ?? null,
-            exercises: w.exercises,
-            climbingDetails: w.climbingDetails ?? null,
-            climbingAttempts: w.climbingAttempts,
-            cardioSegments: w.cardioSegments,
-          });
-          setRevision(w.revision);
-          setPendingCreate(undefined);
-          setExpandedRowId(w.exercises[0]?.id ?? '');
-          setHydratedKey(targetKey);
-        }
-      } else {
-        const blank = createBlankWorkout(initialType, timezone);
-        setDraft(blank);
-        setRevision(undefined);
-        setPendingCreate(undefined);
-        setHydratedKey(targetKey);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, initialType, owner, timezone, remoteQuery.data, hydratedKey]);
+  const changeDraft = (next: Schema['WorkoutCreate']) => {
+    draftRef.current = next;
+    setDraft(next);
+  };
 
   const mutateDraft = (updater: (prev: Schema['WorkoutCreate']) => Schema['WorkoutCreate']) => {
-    setDraft((prev) => {
-      const next = updater(prev);
-      if (owner) {
-        void saveDraftLocally(owner, next, revision, pendingCreate).catch(() => undefined);
-      }
-      return next;
-    });
+    if (operationInProgress.current) return;
+    const next = updater(draftRef.current);
+    changeDraft(next);
+    if (owner) {
+      void saveDraftLocally(owner, next, revision, pendingCreate).catch(() => {
+        setErrorNotice('Не удалось сохранить черновик на устройстве.');
+      });
+    }
   };
 
   const handleAddExercise = (ex: Schema['Exercise']) => {
-    const allowed = ex.measurementConfig.allowed;
-    const defaultSet: Schema['ExerciseSet'] = {
-      id: crypto.randomUUID(),
-      setNumber: 1,
-      repetitions: allowed.includes('repetitions') ? 10 : null,
-      weightKg: allowed.includes('weightKg') ? 0 : null,
-      durationSeconds: allowed.includes('durationSeconds') ? 30 : null,
-      platformHeightCm: allowed.includes('platformHeightCm') ? 50 : null,
-      distanceMeters: allowed.includes('distanceMeters') ? 20 : null,
-      side: ex.measurementConfig.sideMode === 'unilateral' ? 'both' : 'not_applicable',
-      rpe: null,
-      restSeconds: null,
-      isWarmup: false,
-      isCompleted: false,
-      notes: null,
-    };
+    const defaultSet = createBlankSet(1, ex.measurementConfig.sideMode === 'unilateral' ? 'both' : 'not_applicable');
     const rowId = crypto.randomUUID();
     mutateDraft((prev) => ({
       ...prev,
@@ -210,7 +232,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
   };
 
   const handleDeleteExercise = (row: Schema['WorkoutExercise'], name: string, idx: number) => {
-    setUndoSnapshot({ name, list: draft.exercises });
+    setUndoDeletion({ kind: 'exercise', row, name, index: idx });
     const remaining = draft.exercises
       .filter((e) => e.id !== row.id)
       .map((e, i) => ({ ...e, position: i + 1 }));
@@ -302,6 +324,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     setId: string,
     patch: Partial<Schema['ExerciseSet']>
   ) => {
+    setSetError((error) => error?.id === setId ? null : error);
     mutateDraft((prev) => ({
       ...prev,
       exercises: prev.exercises.map((ex) =>
@@ -318,68 +341,109 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
   const bumpSetNumber = (
     rowId: string,
     s: Schema['ExerciseSet'],
-    field: 'repetitions' | 'weightKg' | 'durationSeconds' | 'platformHeightCm' | 'distanceMeters',
+    field: 'repetitions' | 'weightKg' | 'durationSeconds' | 'platformHeightCm' | 'distanceMeters' | 'rpe' | 'restSeconds',
     delta: number,
     min: number
   ) => {
-    const cur = Number(s[field] ?? 0);
-    const next = Math.max(min, Math.round((cur + delta) * 10) / 10);
-    updateSet(rowId, s.id, { [field]: next });
+    if (s[field] == null && delta < 0) return;
+    const cur = s[field] ?? 0;
+    const next = Math.max(min, Math.round((cur + delta) * 100) / 100);
+    updateSet(rowId, s.id, { [field]: field === 'rpe' ? Math.min(10, next) : next });
   };
 
-  const addSet = (rowId: string) => {
+  const nextSetNumber = (row: Schema['WorkoutExercise']) => {
+    const removedNumber = undoDeletion?.kind === 'set' && undoDeletion.rowId === row.id
+      ? undoDeletion.set.setNumber
+      : 0;
+    return Math.max(removedNumber, ...row.sets.map((set) => set.setNumber)) + 1;
+  };
+
+  const addSet = (rowId: string, side: Schema['ExerciseSet']['side']) => {
     mutateDraft((prev) => ({
       ...prev,
-      exercises: prev.exercises.map((ex) => {
-        if (ex.id !== rowId) return ex;
-        const last = ex.sets[ex.sets.length - 1];
-        const nextSet: Schema['ExerciseSet'] = last
-          ? { ...last, id: crypto.randomUUID(), setNumber: ex.sets.length + 1, isCompleted: false }
-          : {
-              id: crypto.randomUUID(),
-              setNumber: 1,
-              repetitions: 10,
-              side: 'not_applicable',
-              isWarmup: false,
-              isCompleted: false,
-            };
-        return { ...ex, sets: [...ex.sets, nextSet] };
-      }),
+      exercises: prev.exercises.map((row) => row.id === rowId
+        ? { ...row, sets: [...row.sets, createBlankSet(nextSetNumber(row), side)] }
+        : row),
     }));
   };
 
   const duplicateSet = (rowId: string, source: Schema['ExerciseSet']) => {
     mutateDraft((prev) => ({
       ...prev,
-      exercises: prev.exercises.map((ex) => {
-        if (ex.id !== rowId) return ex;
-        const clone: Schema['ExerciseSet'] = {
-          ...source,
-          id: crypto.randomUUID(),
-          setNumber: ex.sets.length + 1,
-          isCompleted: false,
-        };
-        return { ...ex, sets: [...ex.sets, clone] };
-      }),
+      exercises: prev.exercises.map((row) => row.id === rowId
+        ? { ...row, sets: [...row.sets, {
+            ...source,
+            id: crypto.randomUUID(),
+            setNumber: nextSetNumber(row),
+            isCompleted: false,
+          }] }
+        : row),
     }));
   };
 
-  const removeSet = (rowId: string, setId: string) => {
+  const toggleCompleted = (rowId: string, set: Schema['ExerciseSet'], config?: Schema['MeasurementConfig']) => {
+    if (!set.isCompleted) {
+      if (!config) {
+        setSetError({ id: set.id, message: 'Загрузите каталог, чтобы проверить параметры подхода.' });
+        return;
+      }
+      const missing = config.required.filter((metric) =>
+        metric === 'side' ? set.side === 'not_applicable' : set[metric] == null
+      );
+      if (missing.length) {
+        setSetError({ id: set.id, message: `Заполните обязательные поля: ${missing.map((metric) => METRIC_LABELS[metric]).join(', ')}.` });
+        return;
+      }
+      if ((set.repetitions != null && set.repetitions < 1) ||
+          (set.durationSeconds != null && set.durationSeconds < 1) ||
+          (set.platformHeightCm != null && set.platformHeightCm <= 0) ||
+          (set.distanceMeters != null && set.distanceMeters <= 0)) {
+        setSetError({ id: set.id, message: 'Повторы, время, высота и дистанция должны быть больше нуля.' });
+        return;
+      }
+      if (set.rpe != null && set.rpe > 10) {
+        setSetError({ id: set.id, message: 'Укажите RPE от 0 до 10.' });
+        return;
+      }
+    }
+    updateSet(rowId, set.id, { isCompleted: !set.isCompleted });
+  };
+
+  const removeSet = (rowId: string, set: Schema['ExerciseSet'], index: number) => {
+    setUndoDeletion({ kind: 'set', rowId, set, index });
     mutateDraft((prev) => ({
       ...prev,
-      exercises: prev.exercises.map((ex) => {
-        if (ex.id !== rowId) return ex;
-        return {
-          ...ex,
-          sets: ex.sets
-            .filter((s) => s.id !== setId)
-            .map((s, idx) => ({ ...s, setNumber: idx + 1 })),
-        };
-      }),
+      exercises: prev.exercises.map((row) => row.id === rowId
+        ? { ...row, sets: row.sets.filter((item) => item.id !== set.id) }
+        : row),
     }));
+  };
+
+  const undoRemove = () => {
+    if (!undoDeletion) return;
+    mutateDraft((prev) => {
+      const insert = <T,>(items: T[], item: T) => [
+        ...items.slice(0, undoDeletion.index), item, ...items.slice(undoDeletion.index),
+      ];
+      if (undoDeletion.kind === 'exercise') {
+        return {
+          ...prev,
+          exercises: insert(prev.exercises, undoDeletion.row).map((row, index) => ({ ...row, position: index + 1 })),
+        };
+      }
+      return {
+        ...prev,
+        exercises: prev.exercises.map((row) => row.id === undoDeletion.rowId
+          ? { ...row, sets: insert(row.sets, undoDeletion.set) }
+          : row),
+      };
+    });
+    setExpandedRowId(undoDeletion.kind === 'set' ? undoDeletion.rowId : undoDeletion.row.id);
+    setUndoDeletion(null);
   };
 
   const handleDeleteWorkout = async () => {
+    if (operationInProgress.current) return;
     const hasServerRecord = Boolean(id && revision !== undefined);
     const confirmed = window.confirm(
       hasServerRecord
@@ -388,6 +452,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     );
     if (!confirmed) return;
 
+    operationInProgress.current = true;
     setSaving(true);
     setErrorNotice(null);
     setStatusNotice(null);
@@ -411,36 +476,44 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
     } catch (err) {
       setErrorNotice(errorMessage(err));
     } finally {
+      operationInProgress.current = false;
       setSaving(false);
     }
   };
 
   const persist = async (targetStatus: Schema['Workout']['status']) => {
+    if (operationInProgress.current) return;
+    operationInProgress.current = true;
     setSaving(true);
     setErrorNotice(null);
     setStatusNotice(null);
 
-    const resolvedTitle = draft.title.trim() || DEFAULT_WORKOUT_TITLES[draft.type];
+    const current = draftRef.current;
+    const resolvedTitle = current.title.trim() || DEFAULT_WORKOUT_TITLES[current.type];
     const nextPayload: Schema['WorkoutCreate'] = {
-      ...draft,
+      ...current,
       title: resolvedTitle,
-      location: draft.location?.trim() || null,
+      location: current.location?.trim() || null,
       status: targetStatus,
-      finishedAt: targetStatus === 'completed' ? new Date().toISOString() : draft.finishedAt,
+      finishedAt: targetStatus === 'completed' ? current.finishedAt ?? new Date().toISOString() : current.finishedAt,
     };
-    setDraft(nextPayload);
-
-    if (owner) {
-      await saveDraftLocally(owner, nextPayload, revision, pendingCreate);
-    }
-
-    if (!navigator.onLine || !session?.csrfToken) {
-      setStatusNotice('Нет подключения к сети — тренировка сохранена локально на устройстве.');
-      setSaving(false);
-      return;
-    }
+    changeDraft(nextPayload);
 
     try {
+      if (owner) {
+        try {
+          await saveDraftLocally(owner, nextPayload, revision, pendingCreate);
+        } catch {
+          setErrorNotice('Не удалось сохранить черновик на устройстве. Повторите сохранение.');
+          return;
+        }
+      }
+
+      if (!navigator.onLine || !session?.csrfToken) {
+        setStatusNotice('Нет подключения к сети. Тренировка сохранена на устройстве.');
+        return;
+      }
+
       const saved = await syncWorkoutToServer(owner, nextPayload, revision, pendingCreate);
       setRevision(saved.revision);
       setPendingCreate(undefined);
@@ -452,28 +525,26 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
         if (!id) navigate(`/workouts/${saved.id}/edit`, { replace: true });
       }
     } catch (err) {
+      const local = await readDraft(owner, nextPayload.id).catch(() => undefined);
+      setPendingCreate(local?.pendingCreate);
       setErrorNotice(errorMessage(err));
     } finally {
+      operationInProgress.current = false;
       setSaving(false);
     }
   };
 
-  if (id && remoteQuery.isLoading && !draft.title) {
-    return (
-      <Card className="max-w-4xl mx-auto">
-        <CardContent className="py-8 text-sm text-muted-foreground">
-          Загрузка тренировки...
-        </CardContent>
-      </Card>
-    );
-  }
+  const openPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
+    pickerTrigger.current = event.currentTarget;
+    setPickerOpen(true);
+  };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-16 sm:pb-6">
+    <div className="space-y-6 max-w-4xl mx-auto pb-16 sm:pb-6" inert={saving}>
       <Card>
-        <CardHeader className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
-            <div className="flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-2">
+        <CardHeader className="min-w-0 space-y-4 max-sm:px-[16px]">
+          <div className="flex flex-col gap-3 @xl/card-header:flex-row @xl/card-header:flex-wrap @xl/card-header:items-center @xl/card-header:justify-between">
+            <div className="grid min-w-0 items-center gap-2 @min-[14rem]/card-header:grid-cols-2 @xl/card-header:flex @xl/card-header:flex-wrap">
               <Select
                 value={draft.type}
                 onValueChange={(v) =>
@@ -484,7 +555,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 }
               >
                 <SelectTrigger
-                  className="h-10 w-[160px] max-md:min-w-0 max-md:w-full max-md:data-[size=default]:h-11"
+                  className="min-w-0 w-full data-[size=default]:h-11 @xl/card-header:w-40"
                   aria-label="Тип тренировки"
                 >
                   <SelectValue />
@@ -503,23 +574,23 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 type="date"
                 value={draft.workoutDate}
                 onChange={(e) => mutateDraft((prev) => ({ ...prev, workoutDate: e.target.value }))}
-                className="h-10 w-auto tabular-nums max-md:h-11 max-md:min-w-0 max-md:w-full"
+                className="h-11 min-w-0 w-full tabular-nums max-sm:px-[8px] @xl/card-header:w-auto"
               />
 
               {!online && (
-                <Badge variant="outline" className="gap-1 max-md:col-span-2">
+                <Badge variant="outline" className="col-span-2 gap-1">
                   <WifiOff className="size-3" /> Офлайн-режим
                 </Badge>
               )}
             </div>
 
-            <div className="flex items-center gap-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 disabled={saving}
                 onClick={() => persist('draft')}
-                className="min-h-10 flex-1 sm:flex-initial max-md:min-h-11 max-md:px-2"
+                className="min-h-[44px] grow whitespace-normal px-2"
               >
                 {online ? (
                   <Save className="size-4 mr-1.5 max-md:mr-0 max-[380px]:hidden" />
@@ -532,7 +603,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 type="button"
                 disabled={saving}
                 onClick={() => persist('completed')}
-                className="min-h-10 flex-1 sm:flex-initial max-md:min-h-11 max-md:px-2"
+                className="min-h-[44px] grow whitespace-normal px-2"
               >
                 <Flag className="size-4 mr-1.5 max-md:mr-0 max-[380px]:hidden" />
                 <span>Завершить</span>
@@ -544,7 +615,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 disabled={saving}
                 onClick={handleDeleteWorkout}
                 aria-label="Удалить тренировку"
-                className="h-10 w-10 shrink-0 max-md:size-11"
+                className="size-[44px] shrink-0"
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -620,23 +691,17 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
         </Alert>
       )}
 
-      {undoSnapshot && (
-        <Alert>
-          <AlertDescription className="flex items-center justify-between gap-3">
-            <span>
-              Упражнение <strong>«{undoSnapshot.name}»</strong> удалено из тренировки
+      {undoDeletion && (
+        <Alert className="sticky top-14 z-10 shadow-sm">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span role="status">
+              {undoDeletion.kind === 'exercise'
+                ? `Удалено упражнение «${undoDeletion.name}».`
+                : `Удалён подход ${undoDeletion.set.setNumber}.`}
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                mutateDraft((prev) => ({ ...prev, exercises: undoSnapshot.list }));
-                setUndoSnapshot(null);
-              }}
-            >
-              <Undo2 className="size-3.5 mr-1" />
-              Отменить
+            <Button type="button" variant="outline" size="sm" onClick={undoRemove} disabled={saving}>
+              <Undo2 className="size-3.5" />
+              Отменить удаление
             </Button>
           </AlertDescription>
         </Alert>
@@ -657,9 +722,9 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
 
       {draft.type !== 'climbing' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between max-md:flex-col max-md:items-stretch max-md:gap-2 max-md:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 max-md:px-[16px]">
             <h2 className="text-lg font-semibold">Упражнения ({draft.exercises.length})</h2>
-            <Button type="button" onClick={() => setPickerOpen(true)} className="min-h-11">
+            <Button type="button" onClick={openPicker} className="min-h-[44px] whitespace-normal max-md:w-full">
               <Plus className="size-4 mr-1.5" />
               Добавить упражнение
             </Button>
@@ -667,7 +732,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
 
           {draft.exercises.length === 0 ? (
             <Card>
-              <CardContent className="py-10 text-center space-y-3">
+              <CardContent className="py-10 text-center space-y-3 max-sm:px-[16px]">
                 <Dumbbell className="size-8 mx-auto text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
                   Добавьте упражнения из каталога или выберите кардио-сегмент ниже.
@@ -675,8 +740,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setPickerOpen(true)}
-                  className="min-h-11"
+                  onClick={openPicker}
+                  className="min-h-[44px] whitespace-normal"
                 >
                   <Plus className="size-4 mr-1.5" />
                   Открыть каталог
@@ -716,8 +781,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                     isDropAfter && 'border-b-2 border-b-primary'
                   )}
                 >
-                  <CardHeader className="pb-0">
-                    <div className="flex items-start justify-between gap-2 max-md:items-center">
+                  <CardHeader className="pb-0 max-sm:px-[16px]">
+                    <div className="flex flex-wrap items-start gap-2 max-md:items-center">
                       <button
                         type="button"
                         onPointerDown={(e) => startExerciseDrag(e, row.id, idx)}
@@ -740,26 +805,25 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
-                        className="flex-1 min-w-0 text-left space-y-1 cursor-pointer"
+                        className="min-w-[min(7rem,100%)] flex-1 space-y-1 text-left cursor-pointer focus-visible:outline-2"
+                        aria-expanded={isExpanded}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={allDone ? 'default' : 'outline'} className="tabular-nums">
-                            #{idx + 1}
-                          </Badge>
-                          <CardTitle className="text-base">{def?.name ?? 'Упражнение'}</CardTitle>
-                          <Badge variant={allDone ? 'secondary' : 'outline'} className="tabular-nums">
+                          <CardTitle className="text-base wrap-anywhere">{def?.name ?? 'Упражнение'}</CardTitle>
+                          <Badge variant={allDone ? 'default' : 'outline'} className="h-auto tabular-nums"
+                            aria-label={`Выполнено подходов: ${doneCount} из ${row.sets.length}`}>
                             {doneCount}/{row.sets.length}
                           </Badge>
                         </div>
                         <PreviousPerformanceHint exerciseId={row.exerciseId} />
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="ml-auto flex items-center gap-1 shrink-0">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-10 w-10 text-destructive max-md:size-11"
+                          className="size-[44px] text-destructive"
                           onClick={() => handleDeleteExercise(row, def?.name ?? 'Упражнение', idx)}
                           aria-label={`Удалить упражнение ${def?.name ?? ''}`}
                         >
@@ -769,7 +833,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-10 w-10 max-md:size-11"
+                          className="size-[44px]"
                           onClick={() => setExpandedRowId(isExpanded ? '' : row.id)}
                           aria-label={isExpanded ? 'Свернуть' : 'Раскрыть'}
                         >
@@ -780,27 +844,27 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                   </CardHeader>
 
                   {isExpanded && (
-                    <CardContent className="space-y-3 pt-0">
-                      {row.sets.map((s) => (
+                    <CardContent className="space-y-3 pt-0 max-sm:px-[16px]">
+                      {row.sets.map((s, setIndex) => (
                         <div
                           key={s.id}
-                          className={`rounded-lg border p-3 space-y-3 ${
+                          className={`rounded-lg border p-3 space-y-3 max-sm:px-[12px] ${
                             s.isCompleted ? 'bg-muted/50' : 'bg-card'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <Button
                                 type="button"
                                 size="icon"
                                 variant={s.isCompleted ? 'default' : 'outline'}
-                                onClick={() =>
-                                  updateSet(row.id, s.id, { isCompleted: !s.isCompleted })
-                                }
+                                onClick={() => toggleCompleted(row.id, s, def?.measurementConfig)}
+                                aria-pressed={s.isCompleted}
+                                aria-describedby={setError?.id === s.id ? `${s.id}-error` : undefined}
                                 aria-label="Отметить подход выполненным"
-                                className="h-11 w-11 shrink-0"
+                                className="size-[44px] shrink-0"
                               >
-                                {s.isCompleted ? <Check className="size-4" /> : s.setNumber}
+                                {s.isCompleted ? <Check className="size-4" /> : <Circle className="size-4" />}
                               </Button>
                               <span className="text-xs font-medium text-muted-foreground">
                                 Подход {s.setNumber}
@@ -812,7 +876,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="h-10 w-10 max-md:size-11"
+                                className="size-[44px]"
                                 onClick={() => duplicateSet(row.id, s)}
                                 aria-label="Дублировать подход"
                               >
@@ -823,8 +887,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                                   type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="h-10 w-10 text-destructive max-md:size-11"
-                                  onClick={() => removeSet(row.id, s.id)}
+                                  className="size-[44px] text-destructive"
+                                  onClick={() => removeSet(row.id, s, setIndex)}
                                   aria-label="Удалить подход"
                                 >
                                   <Trash2 className="size-4" />
@@ -833,6 +897,11 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                             </div>
                           </div>
 
+                          {setError?.id === s.id && (
+                            <p id={`${s.id}-error`} role="alert" className="text-sm text-destructive">
+                              {setError.message}
+                            </p>
+                          )}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {(isUnilateral || allowed.includes('side')) && (
                               <div className="space-y-1">
@@ -888,6 +957,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                               <MetricStepperInput
                                 id={`${s.id}-reps`}
                                 label="Повторы"
+                                integer
                                 value={s.repetitions ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'repetitions', -1, 1)}
                                 onPlus={() => bumpSetNumber(row.id, s, 'repetitions', 1, 1)}
@@ -898,6 +968,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                               <MetricStepperInput
                                 id={`${s.id}-dur`}
                                 label="Время (сек)"
+                                integer
                                 value={s.durationSeconds ?? ''}
                                 onMinus={() => bumpSetNumber(row.id, s, 'durationSeconds', -5, 1)}
                                 onPlus={() => bumpSetNumber(row.id, s, 'durationSeconds', 5, 1)}
@@ -916,6 +987,27 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                                 onChange={(val) => updateSet(row.id, s.id, { distanceMeters: val })}
                               />
                             )}
+                            {def?.measurementConfig.required.includes('rpe') && (
+                              <MetricStepperInput
+                                id={`${s.id}-rpe`}
+                                label={METRIC_LABELS.rpe}
+                                value={s.rpe ?? ''}
+                                onMinus={() => bumpSetNumber(row.id, s, 'rpe', -1, 0)}
+                                onPlus={() => bumpSetNumber(row.id, s, 'rpe', 1, 0)}
+                                onChange={(val) => updateSet(row.id, s.id, { rpe: val })}
+                              />
+                            )}
+                            {def?.measurementConfig.required.includes('restSeconds') && (
+                              <MetricStepperInput
+                                id={`${s.id}-rest`}
+                                label={METRIC_LABELS.restSeconds}
+                                value={s.restSeconds ?? ''}
+                                onMinus={() => bumpSetNumber(row.id, s, 'restSeconds', -5, 0)}
+                                onPlus={() => bumpSetNumber(row.id, s, 'restSeconds', 5, 0)}
+                                onChange={(val) => updateSet(row.id, s.id, { restSeconds: val })}
+                                integer
+                              />
+                            )}
                           </div>
                         </div>
                       ))}
@@ -924,8 +1016,8 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => addSet(row.id)}
-                          className="min-h-11 w-full sm:w-auto"
+                          onClick={() => addSet(row.id, isUnilateral ? 'both' : 'not_applicable')}
+                          className="min-h-[44px] w-full whitespace-normal sm:w-auto"
                         >
                           <Plus className="size-4 mr-1.5" />
                           Добавить подход
@@ -935,7 +1027,7 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
                             type="button"
                             variant="secondary"
                             onClick={() => setExpandedRowId(nextRow.id)}
-                            className="min-h-11 w-full sm:w-auto"
+                            className="min-h-[44px] w-full whitespace-normal sm:w-auto"
                           >
                             Следующее упражнение
                             <ArrowDown className="size-4 ml-1.5" />
@@ -976,10 +1068,10 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
       )}
 
       <Card>
-        <CardHeader className="pb-2">
+        <CardHeader className="pb-2 max-sm:px-[16px]">
           <Label htmlFor="workout-notes">Заметка к тренировке</Label>
         </CardHeader>
-        <CardContent>
+        <CardContent className="max-sm:px-[16px]">
           <Textarea
             id="workout-notes"
             value={draft.notes ?? ''}
@@ -995,12 +1087,22 @@ export const WorkoutEditorPage: React.FC<WorkoutEditorPageProps> = ({
       <ExercisePickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}
+        onCloseAutoFocus={(event) => {
+          const trigger = pickerTrigger.current;
+          if (!trigger?.isConnected) return;
+          event.preventDefault();
+          trigger.focus();
+        }}
         exercises={exercises}
+        catalogPending={catalogQuery.isPending}
+        catalogError={catalogQuery.isError}
+        catalogFetching={catalogQuery.isFetching}
+        onRetryCatalog={() => { void catalogQuery.refetch(); }}
         onSelect={handleAddExercise}
       />
     </div>
   );
-};
+}
 
 const PreviousPerformanceHint: React.FC<{ exerciseId: string }> = ({ exerciseId }) => {
   const query = useQuery({
@@ -1046,6 +1148,7 @@ interface MetricStepperInputProps {
   onMinus: () => void;
   onPlus: () => void;
   onChange: (val: number | null) => void;
+  integer?: boolean;
 }
 
 const MetricStepperInput: React.FC<MetricStepperInputProps> = ({
@@ -1055,48 +1158,52 @@ const MetricStepperInput: React.FC<MetricStepperInputProps> = ({
   onMinus,
   onPlus,
   onChange,
-}) => (
-  <div className="space-y-1">
-    <Label htmlFor={id} className="text-xs">
-      {label}
-    </Label>
-    <div className="flex items-center gap-1.5">
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={onMinus}
-        aria-label={`Уменьшить ${label}`}
-        className="h-11 w-11 shrink-0"
-      >
-        <Minus className="size-4" />
-      </Button>
-      <Input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        value={value}
-        onChange={(e) => {
-          const raw = e.target.value.trim();
-          if (!raw) {
-            onChange(null);
-            return;
-          }
-          const n = Number(raw.replace(',', '.'));
-          if (Number.isFinite(n)) onChange(n);
-        }}
-        className="h-11 text-center font-medium tabular-nums"
-      />
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={onPlus}
-        aria-label={`Увеличить ${label}`}
-        className="h-11 w-11 shrink-0"
-      >
-        <Plus className="size-4" />
-      </Button>
+  integer = false,
+}) => {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={onMinus}
+          aria-label={`Уменьшить ${label}`}
+          className="size-[44px] shrink-0"
+        >
+          <Minus className="size-4" />
+        </Button>
+        <Input
+          id={id}
+          type="text"
+          inputMode={integer ? 'numeric' : 'decimal'}
+          value={text ?? value}
+          onChange={(event) => {
+            const raw = event.target.value.trim();
+            const pattern = integer ? /^\d*$/ : /^\d*(?:[.,]\d*)?$/;
+            if (!pattern.test(raw)) return;
+            const parsed = Number(raw.replace(',', '.'));
+            setText(raw);
+            onChange(raw && Number.isFinite(parsed) ? parsed : null);
+          }}
+          onBlur={() => setText(null)}
+          className="h-11 min-w-0 px-1 text-center font-medium tabular-nums"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={onPlus}
+          aria-label={`Увеличить ${label}`}
+          className="size-[44px] shrink-0"
+        >
+          <Plus className="size-4" />
+        </Button>
+      </div>
     </div>
-  </div>
-);
+  );
+};

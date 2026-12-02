@@ -17,37 +17,71 @@ interface CardioSegmentListProps {
   defaultActivity?: Schema['CardioSegment']['activityType'];
 }
 
-function numOrNull(raw: string): number | null {
-  if (!raw.trim()) return null;
-  const n = Number(raw.replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
+type Segment = Schema['CardioSegment'];
+
+// Preview the same rounded measurements that the server stores on save.
+function segmentMeasurements(segment: Segment) {
+  let distance = segment.distanceMeters ?? null;
+  if (segment.autoDistance) {
+    const { averageSpeedKmh, durationSeconds } = segment;
+    const meters = averageSpeedKmh != null && durationSeconds != null && durationSeconds > 0
+      ? Math.round(averageSpeedKmh * durationSeconds / 3.6 * 100) / 100 : null;
+    distance = meters != null && meters <= 9_999_999_999.99 ? meters : null;
+  }
+
+  let elevation = segment.elevationGainMeters ?? null;
+  if (segment.autoElevation) {
+    elevation = null;
+    const { inclineValue, inclineUnit } = segment;
+    if (segment.activityType === 'treadmill_walk' && inclineValue != null && distance != null) {
+      let angle: number | undefined;
+      if (inclineUnit === 'percent') angle = Math.atan(inclineValue / 100);
+      if (inclineUnit === 'degrees' && Math.abs(inclineValue) < 90) angle = inclineValue * Math.PI / 180;
+      if (angle != null) {
+        const gain = Math.round(distance * Math.max(0, Math.sin(angle)) * 100) / 100;
+        if (gain <= 9_999_999.99) elevation = gain;
+      }
+    }
+  }
+  return { distance, elevation };
 }
 
-function SpeedField({ value, onChange }: {
-  value: Schema['CardioSegment']['averageSpeedKmh'];
+function MeasurementField({ id, label, value, onChange, placeholder, signed, integer, readOnly, children }: {
+  id: string;
+  label: string;
+  value: number | null | undefined;
   onChange: (value: number | null) => void;
+  placeholder?: string;
+  signed?: boolean;
+  integer?: boolean;
+  readOnly?: boolean;
+  children?: React.ReactNode;
 }) {
-  const id = React.useId();
   const [text, setText] = React.useState<string | null>(null);
-
   return (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">Скорость (км/ч)</Label>
-      <Input
-        id={id}
-        inputMode="decimal"
-        value={text ?? value ?? ''}
-        onChange={(event) => {
-          const raw = event.target.value;
-          const speed = numOrNull(raw);
-          if (speed === null && !['', '.', ','].includes(raw)) return;
-          setText(raw);
-          if (speed !== (value ?? null)) onChange(speed);
-        }}
-        onBlur={() => setText(null)}
-        placeholder="Напр. 5.5"
-        className="h-10 tabular-nums"
-      />
+      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <div className="flex gap-1.5">
+        <Input
+          id={id}
+          inputMode={integer ? 'numeric' : 'decimal'}
+          readOnly={readOnly}
+          value={(!readOnly ? text : null) ?? value ?? ''}
+          onChange={(event) => {
+            const raw = event.target.value;
+            const pattern = integer ? /^\d*$/ : signed ? /^-?\d*(?:[.,]\d*)?$/ : /^\d*(?:[.,]\d*)?$/;
+            if (!pattern.test(raw)) return;
+            setText(raw);
+            const parsed = Number(raw.replace(',', '.'));
+            const next = raw && Number.isFinite(parsed) ? parsed : null;
+            if (next !== (value ?? null)) onChange(next);
+          }}
+          onBlur={() => setText(null)}
+          placeholder={readOnly ? '—' : placeholder}
+          className="h-10 min-w-0 tabular-nums"
+        />
+        {children}
+      </div>
     </div>
   );
 }
@@ -68,7 +102,7 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
         distanceMeters: null,
         averageSpeedKmh: null,
         inclineValue: null,
-        inclineUnit: 'percent',
+        inclineUnit: null,
         elevationGainMeters: null,
         averageHeartRate: null,
         maxHeartRate: null,
@@ -94,11 +128,11 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
 
   return (
     <Card>
-      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
+      <CardHeader className="max-sm:px-[16px] pb-3 flex flex-row items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
         <div className="flex items-center gap-2">
           <Footprints className="size-4 text-muted-foreground" />
           <div>
-            <CardTitle className="text-base">Кардио и outdoor-сегменты</CardTitle>
+            <CardTitle className="text-base">Кардио и активности на улице</CardTitle>
             <CardDescription>
               Опционально для разминки на дорожке, бега, велосипеда или треккинга
             </CardDescription>
@@ -109,24 +143,21 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
           variant="outline"
           size="sm"
           onClick={addSegment}
-          className="min-h-10 max-md:min-h-11 max-md:text-sm"
+          className="min-h-[44px] whitespace-normal"
         >
           <Plus className="size-4 mr-1.5" />
           Добавить сегмент
         </Button>
       </CardHeader>
 
-      <CardContent className="space-y-3">
+      <CardContent className="max-sm:px-[16px] space-y-3">
         {segments.length === 0 ? (
           <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
             Кардио-сегменты не добавлены.
           </div>
         ) : (
           segments.map((seg, idx) => {
-            const durationMins =
-              seg.durationSeconds != null ? Math.round((seg.durationSeconds / 60) * 10) / 10 : '';
-            const distanceKm =
-              seg.distanceMeters != null ? Math.round((seg.distanceMeters / 1000) * 100) / 100 : '';
+            const { distance, elevation } = segmentMeasurements(seg);
 
             return (
               <div key={seg.id} className="rounded-lg border p-3.5 space-y-3">
@@ -139,7 +170,8 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                       value={seg.activityType}
                       onValueChange={(v) =>
                         updateSegment(seg.id, {
-                          activityType: v as Schema['CardioSegment']['activityType'],
+                          activityType: v as Segment['activityType'],
+                          ...(v !== 'treadmill_walk' && { autoElevation: false, autoCalories: false }),
                         })
                       }
                     >
@@ -173,128 +205,57 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">Длительность (мин)</Label>
-                    <Input
-                      inputMode="decimal"
-                      value={durationMins}
-                      onChange={(e) => {
-                        const mins = numOrNull(e.target.value);
+                  <MeasurementField id={`${seg.id}-duration`} label="Длительность (мин)" placeholder="Напр. 8"
+                    value={seg.durationSeconds == null ? null : Number((seg.durationSeconds / 60).toFixed(4))}
+                    onChange={mins => updateSegment(seg.id, { durationSeconds: mins == null ? null : Math.round(mins * 60) })} />
+                  <MeasurementField id={`${seg.id}-distance`} label="Дистанция (км)" placeholder="Напр. 5,2"
+                    value={distance == null ? null : Number((distance / 1000).toFixed(5))} readOnly={seg.autoDistance}
+                    onChange={km => updateSegment(seg.id, { distanceMeters: km == null ? null : Math.round(km * 100000) / 100 })} />
+                  <MeasurementField id={`${seg.id}-speed`} label="Скорость (км/ч)" placeholder="Напр. 5,5"
+                    value={seg.averageSpeedKmh} onChange={v => updateSegment(seg.id, { averageSpeedKmh: v })} />
+                  <MeasurementField id={`${seg.id}-incline`} label="Наклон" placeholder="5" signed
+                    value={seg.inclineValue} onChange={v => updateSegment(seg.id, { inclineValue: v, inclineUnit: seg.inclineUnit ?? 'percent' })}>
+                    <Select
+                      value={seg.inclineUnit ?? 'percent'}
+                      onValueChange={(v) =>
                         updateSegment(seg.id, {
-                          durationSeconds: mins != null ? Math.round(mins * 60) : null,
-                        });
-                      }}
-                      placeholder="Напр. 8"
-                      className="h-10 tabular-nums"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs">Дистанция (км)</Label>
-                    <Input
-                      inputMode="decimal"
-                      value={distanceKm}
-                      onChange={(e) => {
-                        const km = numOrNull(e.target.value);
-                        updateSegment(seg.id, {
-                          distanceMeters: km != null ? Math.round(km * 1000) : null,
-                        });
-                      }}
-                      placeholder="Напр. 5.2"
-                      className="h-10 tabular-nums"
-                    />
-                  </div>
-
-                  <SpeedField
-                    value={seg.averageSpeedKmh}
-                    onChange={(speed) => updateSegment(seg.id, { averageSpeedKmh: speed })}
-                  />
-
-                  <div className="space-y-1">
-                    <Label className="text-xs">Наклон</Label>
-                    <div className="flex gap-1.5">
-                      <Input
-                        inputMode="decimal"
-                        value={seg.inclineValue ?? ''}
-                        onChange={(e) =>
-                          updateSegment(seg.id, { inclineValue: numOrNull(e.target.value) })
-                        }
-                        placeholder="5"
-                        className="h-10 tabular-nums"
-                      />
-                      <Select
-                        value={seg.inclineUnit ?? 'unknown'}
-                        onValueChange={(v) =>
-                          updateSegment(seg.id, {
-                            inclineUnit: v as Schema['CardioSegment']['inclineUnit'],
-                          })
-                        }
-                      >
-                        <SelectTrigger className="h-10 w-20" aria-label="Единица наклона">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="percent">%</SelectItem>
-                          <SelectItem value="degrees">°</SelectItem>
-                          <SelectItem value="unknown">?</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs">Набор высоты (м)</Label>
-                    <Input
-                      inputMode="numeric"
-                      value={seg.elevationGainMeters ?? ''}
-                      onChange={(e) =>
-                        updateSegment(seg.id, { elevationGainMeters: numOrNull(e.target.value) })
+                          inclineUnit: v as Schema['CardioSegment']['inclineUnit'],
+                        })
                       }
-                      placeholder="Напр. 640"
-                      className="h-10 tabular-nums"
-                    />
-                  </div>
-
+                    >
+                      <SelectTrigger className="h-10 w-20" aria-label="Единица наклона">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="percent">%</SelectItem>
+                        <SelectItem value="degrees">°</SelectItem>
+                        <SelectItem value="unknown">?</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </MeasurementField>
+                  <MeasurementField id={`${seg.id}-elevation`} label="Набор высоты (м)" placeholder="Напр. 640"
+                    value={elevation} readOnly={seg.autoElevation}
+                    onChange={v => updateSegment(seg.id, { elevationGainMeters: v })} />
                   {seg.activityType === 'hiking' ? (
-                    <div className="space-y-1">
-                      <Label className="text-xs">Вес рюкзака (кг)</Label>
-                      <Input
-                        inputMode="decimal"
-                        value={seg.backpackWeightKg ?? ''}
-                        onChange={(e) =>
-                          updateSegment(seg.id, { backpackWeightKg: numOrNull(e.target.value) })
-                        }
-                        placeholder="Напр. 6.5"
-                        className="h-10 tabular-nums"
-                      />
-                    </div>
+                    <MeasurementField key="backpack" id={`${seg.id}-backpack`} label="Вес рюкзака (кг)" placeholder="Напр. 6,5"
+                      value={seg.backpackWeightKg} onChange={v => updateSegment(seg.id, { backpackWeightKg: v })} />
                   ) : (
-                    <div className="space-y-1">
-                      <Label className="text-xs">Средний пульс (уд/м)</Label>
-                      <Input
-                        inputMode="numeric"
-                        value={seg.averageHeartRate ?? ''}
-                        onChange={(e) =>
-                          updateSegment(seg.id, { averageHeartRate: numOrNull(e.target.value) })
-                        }
-                        placeholder="Опционально"
-                        className="h-10 tabular-nums"
-                      />
-                    </div>
+                    <MeasurementField key="heart-rate" id={`${seg.id}-heart-rate`} label="Средний пульс (уд/м)" placeholder="Опционально" integer
+                      value={seg.averageHeartRate} onChange={v => updateSegment(seg.id, { averageHeartRate: v })} />
                   )}
                 </div>
 
-                {seg.activityType === 'treadmill_walk' && (
-                  <div className="flex flex-wrap gap-4 text-xs pt-1">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={Boolean(seg.autoDistance)}
-                        onCheckedChange={(checked) =>
-                          updateSegment(seg.id, { autoDistance: Boolean(checked) })
-                        }
-                      />
-                      <span>Оценить дистанцию по скорости</span>
-                    </label>
+                <div className="flex flex-wrap gap-4 text-xs pt-1">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <Checkbox
+                      checked={Boolean(seg.autoDistance)}
+                      onCheckedChange={(checked) =>
+                        updateSegment(seg.id, { autoDistance: Boolean(checked) })
+                      }
+                    />
+                    <span>Оценить дистанцию по скорости</span>
+                  </label>
+                  {seg.activityType === 'treadmill_walk' && (
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <Checkbox
                         checked={Boolean(seg.autoElevation)}
@@ -304,6 +265,18 @@ export const CardioSegmentList: React.FC<CardioSegmentListProps> = ({
                       />
                       <span>Оценить подъём по наклону</span>
                     </label>
+                  )}
+                </div>
+                {(seg.autoDistance || seg.autoElevation) && (
+                  <div role="status" className="space-y-1 text-xs text-muted-foreground">
+                    {seg.autoDistance && <p>{distance == null
+                      ? 'Для оценки дистанции укажите длительность и скорость.'
+                      : `Расчётная дистанция — ${distance.toLocaleString('ru-RU')} м`}</p>}
+                    {seg.autoElevation && <p>{elevation == null
+                      ? seg.inclineUnit === 'degrees' && seg.inclineValue != null && Math.abs(seg.inclineValue) >= 90
+                        ? 'Угол наклона должен быть между −90° и 90°.'
+                        : 'Укажите дистанцию и наклон в процентах или градусах.'
+                      : `Расчётный подъём — ${elevation.toLocaleString('ru-RU')} м`}</p>}
                   </div>
                 )}
 

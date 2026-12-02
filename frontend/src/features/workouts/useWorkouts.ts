@@ -12,7 +12,9 @@ import {
   type LocalDraft,
 } from '@/shared/lib/offline';
 
-export function useExerciseCatalog() {
+const activeExercises = (items: Schema['Exercise'][]) => items.filter((exercise) => !exercise.isArchived);
+
+export function useExerciseCatalog(includeArchived = false) {
   const { session } = useAuth();
   const owner = session?.user.id ?? '';
 
@@ -20,20 +22,20 @@ export function useExerciseCatalog() {
     queryKey: ['exercises', owner],
     enabled: Boolean(owner),
     networkMode: 'always',
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       try {
         const items: Schema['Exercise'][] = [];
         let cursor: string | undefined;
-        for (let i = 0; i < 10; i++) {
+        do {
           const page = result(
             await api.GET('/api/v1/exercises', {
-              params: { query: { limit: 100, cursor } },
+              signal,
+              params: { query: { limit: 100, cursor, includeArchived: true } },
             })
           );
           items.push(...page.items);
-          if (!page.nextCursor) break;
-          cursor = page.nextCursor;
-        }
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
         await writeCatalog(owner, items).catch(() => undefined);
         return items;
       } catch (err) {
@@ -45,6 +47,7 @@ export function useExerciseCatalog() {
       }
     },
     staleTime: 60_000,
+    select: includeArchived ? undefined : activeExercises,
   });
 
   return query;
@@ -104,12 +107,21 @@ export async function saveDraftLocally(
   const draft: LocalDraft = {
     input,
     revision,
-    pendingCreate: pendingCreate ?? (revision === undefined ? input : undefined),
+    pendingCreate,
     dirty: true,
     updated: Date.now(),
   };
   await writeDraft(owner, draft);
   return draft;
+}
+
+// A draft may remember the selected unit before the user enters an incline.
+function omitUnusedInclineUnits(input: Schema['WorkoutCreate']) {
+  if (!input.cardioSegments.some(s => s.inclineValue == null && s.inclineUnit != null)) return input;
+  return {
+    ...input,
+    cardioSegments: input.cardioSegments.map(s => s.inclineValue == null ? { ...s, inclineUnit: null } : s),
+  };
 }
 
 export async function syncWorkoutToServer(
@@ -118,12 +130,21 @@ export async function syncWorkoutToServer(
   revision?: number,
   pendingCreate?: Schema['WorkoutCreate']
 ): Promise<Schema['Workout']> {
-  // If never created on server yet (or pendingCreate exists), use idempotent POST
+  input = omitUnusedInclineUnits(input);
   if (revision === undefined) {
-    const payload = pendingCreate ?? input;
-    const created = result(await api.POST('/api/v1/workouts', { body: payload }));
+    // Older local drafts may contain an unsent blank title in their pending payload.
+    input = { ...input, title: input.title.trim() || DEFAULT_WORKOUT_TITLES[input.type] };
+    const payload = pendingCreate?.id === input.id && pendingCreate.title.trim()
+      ? omitUnusedInclineUnits(pendingCreate) : input;
+    await saveDraftLocally(owner, input, undefined, payload);
+    const response = await api.POST('/api/v1/workouts', { body: payload });
+    if (response.response.status === 422) {
+      // Validation rejected this create, so the next attempt can use corrected measurements.
+      await saveDraftLocally(owner, input).catch(() => undefined);
+    }
+    const created = result(response);
     // If user modified input further while pendingCreate was queued, apply PATCH
-    if (pendingCreate && JSON.stringify(pendingCreate) !== JSON.stringify(input)) {
+    if (payload !== input && JSON.stringify(payload) !== JSON.stringify(input)) {
       const updated = result(
         await api.PATCH('/api/v1/workouts/{id}', {
           params: { path: { id: created.id } },

@@ -29,6 +29,7 @@ const errors: Record<string, string> = {
   not_found: 'Запись не найдена.',
   invalid_fields: 'Проверьте введённые значения.',
   conflict: 'Возник конфликт данных. Проверьте актуальную запись.',
+  internal_error: 'Сервер не смог выполнить запрос. Попробуйте ещё раз.',
 };
 
 export class ApiError extends Error {

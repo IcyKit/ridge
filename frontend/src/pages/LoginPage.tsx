@@ -128,12 +128,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
   };
 
   return (
-    <div className="min-h-screen w-full bg-background text-foreground flex items-center justify-center p-4">
+    <div className="min-h-screen w-full bg-background text-foreground flex items-center justify-center p-4 max-sm:px-[16px]">
       <Card className="w-full max-w-md">
-        <CardHeader className="space-y-4">
+        <CardHeader className="space-y-4 max-sm:px-[16px]">
           <RidgeLogo />
 
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <div className="grid gap-1 rounded-lg @min-[14rem]/card-header:grid-cols-2 bg-muted p-1">
             {([
               { id: 'login', label: 'Вход' },
               { id: 'register', label: 'Регистрация' },
@@ -144,8 +144,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
                 size="sm"
                 variant="ghost"
                 onClick={() => switchMode(tab.id)}
+                aria-pressed={mode === tab.id}
                 className={cn(
-                  'w-full',
+                  'min-h-[32px] w-full whitespace-normal',
                   mode === tab.id
                     ? 'bg-background text-foreground shadow-xs hover:bg-background'
                     : 'text-muted-foreground'
@@ -168,7 +169,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 max-sm:px-[16px]">
           {serverError && (
             <Alert variant="destructive" role="alert">
               <AlertCircle className="size-4" />

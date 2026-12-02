@@ -181,18 +181,18 @@ function AppShellContent() {
       </Sidebar>
 
       <SidebarInset>
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background px-4">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background px-4 max-sm:px-[12px]">
           <div className="flex items-center gap-2 min-w-0">
-            <SidebarTrigger className="h-10 w-10" />
-            <Breadcrumb>
-              <BreadcrumbList>
+            <SidebarTrigger aria-label="Переключить боковое меню" className="size-[44px]" />
+            <Breadcrumb className="min-w-0">
+              <BreadcrumbList className="flex-nowrap">
                 <BreadcrumbItem className="hidden sm:inline-flex">
                   <Link to="/" className="text-muted-foreground hover:text-foreground text-sm">
                     RIDGE
                   </Link>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden sm:inline-flex" />
-                <BreadcrumbItem>
+                <BreadcrumbItem className="min-w-0">
                   <BreadcrumbPage className="truncate font-medium">
                     {resolvePageTitle(location.pathname)}
                   </BreadcrumbPage>
@@ -215,7 +215,7 @@ function AppShellContent() {
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="min-h-10 gap-1.5">
+                <Button size="sm" className="min-h-[44px] gap-1.5">
                   <Plus className="size-4" />
                   <span className="sr-only sm:not-sr-only">Новая запись</span>
                   <ChevronDown className="size-3.5 opacity-70" />
@@ -245,7 +245,7 @@ function AppShellContent() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto space-y-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto space-y-6 max-sm:px-[16px] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <Outlet />
         </main>
       </SidebarInset>

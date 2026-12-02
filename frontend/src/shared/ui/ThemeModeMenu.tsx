@@ -33,7 +33,7 @@ export function ThemeModeMenu() {
         <Button
           variant="outline"
           size="icon"
-          className="h-10 w-10 shrink-0"
+          className="size-[40px] shrink-0"
           aria-label="Переключить тему оформления"
         >
           {icon}

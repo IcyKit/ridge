@@ -10,9 +10,8 @@ import {
   Play,
   RefreshCw,
 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useAuth } from '@/app/auth';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,12 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '@/components/ui/chart';
 import {
   Table,
   TableBody,
@@ -43,22 +36,42 @@ import {
   useInvalidateWorkouts,
   useLocalDrafts,
 } from '@/features/workouts/useWorkouts';
+import { WeeklyActivityChart } from '@/features/workouts/WeeklyActivityChart';
 import { cn } from '@/lib/utils';
-import { api, errorMessage, result } from '@/shared/api/client';
+import { api, errorMessage, result, type Schema } from '@/shared/api/client';
+import { useOnline } from '@/shared/lib/offline';
 import { addDays, displayDay, durationLabel, localDay, startOfWeek } from '@/shared/lib/dates';
 
-const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-
-const weekChartConfig = {
-  workouts: {
-    label: 'Тренировок',
-    color: 'var(--chart-1)',
-  },
-} satisfies ChartConfig;
+function OverviewRequestStatus({ query, label, online }: {
+  query: {
+    isError: boolean;
+    isPending: boolean;
+    isFetching: boolean;
+    fetchStatus: 'fetching' | 'paused' | 'idle';
+    refetch: () => void;
+  };
+  label: string;
+  online: boolean;
+}) {
+  if (query.isError || query.fetchStatus === 'paused') {
+    return (
+      <div className="space-y-2" role="status">
+        <p className="text-sm text-muted-foreground">
+          {online ? `Не удалось загрузить: ${label}.` : `Офлайн. Подключитесь к сети, чтобы обновить: ${label}.`}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={query.refetch} disabled={!online || query.isFetching}>
+          Повторить загрузку
+        </Button>
+      </div>
+    );
+  }
+  return query.isPending ? <p className="text-sm text-muted-foreground" role="status">Загрузка…</p> : null;
+}
 
 export const DashboardPage: React.FC = () => {
   const { session } = useAuth();
   const navigate = useNavigate();
+  const online = useOnline();
   const invalidate = useInvalidateWorkouts();
   const timezone = session?.user.timezone ?? 'Europe/Moscow';
   const today = localDay(timezone);
@@ -71,12 +84,19 @@ export const DashboardPage: React.FC = () => {
 
   const weekWorkoutsQuery = useQuery({
     queryKey: ['workouts', 'week', weekStart, weekEnd],
-    queryFn: async () =>
-      result(
-        await api.GET('/api/v1/workouts', {
-          params: { query: { from: weekStart, to: weekEnd, limit: 50, sort: 'desc' } },
-        })
-      ),
+    queryFn: async ({ signal }) => {
+      const items: Schema['Workout'][] = [];
+      let cursor: string | undefined;
+      do {
+        const page = result(await api.GET('/api/v1/workouts', {
+          signal,
+          params: { query: { from: weekStart, to: weekEnd, limit: 50, sort: 'desc', cursor } },
+        }));
+        items.push(...page.items);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return items;
+    },
   });
 
   const recentWorkoutsQuery = useQuery({
@@ -105,52 +125,58 @@ export const DashboardPage: React.FC = () => {
 
   const [syncing, setSyncing] = React.useState(false);
   const [syncError, setSyncError] = React.useState<string | null>(null);
+  const duplicateRequests = React.useRef(new Map<string, { id: string; workoutDate: string }>());
+  const duplicatePending = React.useRef(false);
+  const [duplicating, setDuplicating] = React.useState(false);
+  const [duplicateError, setDuplicateError] = React.useState<string | null>(null);
 
   const handleSyncAll = async () => {
-    if (!session?.user.id || dirtyDrafts.length === 0) return;
+    if (!session?.user.id || dirtyDrafts.length === 0 || syncing) return;
     setSyncing(true);
     setSyncError(null);
     try {
       for (const d of dirtyDrafts) {
         await syncWorkoutToServer(session.user.id, d.input, d.revision, d.pendingCreate);
       }
-      invalidate();
     } catch (err) {
       setSyncError(errorMessage(err));
     } finally {
+      invalidate();
       setSyncing(false);
     }
   };
 
   const handleDuplicate = async (workoutId: string) => {
+    if (duplicatePending.current) return;
+    const payload = duplicateRequests.current.get(workoutId) ?? { id: crypto.randomUUID(), workoutDate: today };
+    duplicateRequests.current.set(workoutId, payload);
+    duplicatePending.current = true;
+    setDuplicating(true);
+    setDuplicateError(null);
     try {
       const copy = result(
         await api.POST('/api/v1/workouts/{id}/duplicate', {
           params: { path: { id: workoutId } },
-          body: { id: crypto.randomUUID(), workoutDate: today },
+          body: payload,
         })
       );
+      duplicateRequests.current.delete(workoutId);
       invalidate();
       navigate(`/workouts/${copy.id}/edit`);
     } catch {
-      // Errors surface in workout details if needed
+      setDuplicateError(workoutId);
+    } finally {
+      duplicatePending.current = false;
+      setDuplicating(false);
     }
   };
 
   const recent = recentWorkoutsQuery.data?.items ?? [];
   const activeRemoteDraft = recent.find((w) => w.status === 'in_progress' || w.status === 'draft');
   const activeLocalDraft = dirtyDrafts[0];
-  const weekItems = weekWorkoutsQuery.data?.items ?? [];
+  const activeWorkout = activeLocalDraft?.input ?? activeRemoteDraft;
+  const weekItems = weekWorkoutsQuery.data;
   const overview = overviewQuery.data;
-
-  const weekChartData = DAY_SHORT.map((day, idx) => {
-    const date = addDays(weekStart, idx);
-    const matches = weekItems.filter((w) => w.workoutDate === date);
-    return {
-      day,
-      workouts: matches.length,
-    };
-  });
 
   return (
     <div className="space-y-6">
@@ -173,131 +199,84 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {dirtyDrafts.length > 0 && (
-        <Alert>
-          <RefreshCw className={cn('size-4', syncing && 'animate-spin')} />
-          <AlertTitle>
-            Несинхронизированные локальные черновики ({dirtyDrafts.length})
-          </AlertTitle>
-          <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
-            <div className="space-y-1">
-              <p>Сохранены на этом устройстве. Синхронизируйте при появлении сети.</p>
-              {syncError && <p className="text-destructive">{syncError}</p>}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              disabled={syncing || !navigator.onLine}
-              onClick={handleSyncAll}
-              className="min-h-10 shrink-0"
-            >
-              {syncing ? 'Синхронизация...' : 'Синхронизировать'}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {(activeLocalDraft || activeRemoteDraft) && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant={activeLocalDraft ? 'secondary' : 'default'}>
-                    {activeLocalDraft ? 'Локальный черновик' : 'В процессе'}
-                  </Badge>
-                  <Badge variant="outline">
-                    {
-                      WORKOUT_TYPE_LABELS[
-                        activeLocalDraft ? activeLocalDraft.input.type : activeRemoteDraft!.type
-                      ]
-                    }
-                  </Badge>
-                </div>
-                <CardTitle className="text-lg">
-                  {activeLocalDraft
-                    ? activeLocalDraft.input.title || WORKOUT_TYPE_LABELS[activeLocalDraft.input.type]
-                    : activeRemoteDraft!.title}
-                </CardTitle>
-                <CardDescription>
-                  {activeLocalDraft
-                    ? `${activeLocalDraft.input.exercises.length} упр. · ${displayDay(
-                        activeLocalDraft.input.workoutDate
-                      )}`
-                    : `${activeRemoteDraft!.exercises.length} упр. · ${displayDay(
-                        activeRemoteDraft!.workoutDate
-                      )}`}
-                </CardDescription>
+      {activeWorkout && (
+        <div className={cn('grid gap-3 sm:gap-6', activeLocalDraft && 'grid-cols-2')}>
+          <Card size="sm" className="min-w-0">
+            <CardHeader className="max-sm:px-3">
+              <div className="flex flex-wrap gap-1">
+                <Badge variant={activeLocalDraft ? 'secondary' : 'default'} className="h-auto max-w-full whitespace-normal">
+                  {activeLocalDraft ? 'Локальный черновик' : 'В процессе'}
+                </Badge>
+                <Badge variant="outline" className="h-auto max-w-full whitespace-normal wrap-anywhere">
+                  {WORKOUT_TYPE_LABELS[activeWorkout.type]}
+                </Badge>
               </div>
-              <Button asChild className="min-h-11 w-full sm:w-auto">
-                <Link
-                  to={`/workouts/${activeLocalDraft ? activeLocalDraft.input.id : activeRemoteDraft!.id}/edit`}
-                >
-                  <Play className="size-4 mr-1.5" />
+              <CardTitle className="wrap-anywhere">{activeWorkout.title || WORKOUT_TYPE_LABELS[activeWorkout.type]}</CardTitle>
+              <CardDescription>
+                {activeWorkout.exercises.length} упр. · {displayDay(activeWorkout.workoutDate)}
+              </CardDescription>
+            </CardHeader>
+            <CardFooter className="mt-auto max-sm:px-3">
+              <Button asChild className="h-auto min-h-11 w-full whitespace-normal">
+                <Link to={`/workouts/${activeWorkout.id}/edit`}>
+                  <Play className="hidden size-4 sm:block" />
                   Продолжить тренировку
                 </Link>
               </Button>
-            </div>
-          </CardHeader>
-        </Card>
+            </CardFooter>
+          </Card>
+
+          {activeLocalDraft && (
+            <Card size="sm" role="alert" className="min-w-0">
+              <CardHeader className="max-sm:px-3">
+                <CardTitle>Локальные черновики ({dirtyDrafts.length})</CardTitle>
+                <CardDescription>Изменения сохранены только на этом устройстве.</CardDescription>
+                {syncError && <p className="text-sm text-destructive wrap-anywhere">{syncError}</p>}
+              </CardHeader>
+              <CardFooter className="mt-auto max-sm:px-3">
+                <Button
+                  type="button"
+                  disabled={syncing || !online || !session?.csrfToken}
+                  onClick={handleSyncAll}
+                  className="h-auto min-h-11 w-full whitespace-normal wrap-anywhere"
+                >
+                  <RefreshCw className={cn('hidden size-4 sm:block', syncing && 'motion-safe:animate-spin')} />
+                  {syncing ? 'Синхронизация…' : 'Синхронизировать'}
+                </Button>
+              </CardFooter>
+            </Card>
+          )}
+        </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>За эту неделю</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {overview ? overview.weekCount : '—'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">Тренировок за 7 дней</p>
-          </CardContent>
-        </Card>
+      <section aria-label="Итоги тренировок" className="space-y-2">
+        <OverviewRequestStatus query={overviewQuery} label="итоги тренировок" online={online} />
+        {overview && (
+          <Card size="sm">
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {([
+                  ['Завершено за неделю', overview.weekCount],
+                  ['Завершено за месяц', overview.monthCount],
+                  ['Выполнено подходов', overview.completedWorkingSets],
+                  ['Дней подряд', overview.trainingStreakDays],
+                ] as const).map(([label, count]) => (
+                  <div className="space-y-1" key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="text-lg font-semibold leading-none tabular-nums">{count}</dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+          </Card>
+        )}
+      </section>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>За месяц</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {overview ? overview.monthCount : '—'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">Завершённых и активных</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Выполнено подходов</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {overview ? overview.completedWorkingSets : '—'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">Рабочие подходы в журнале</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Серия дней</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {overview ? overview.trainingStreakDays : '—'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">Дней подряд с активностью</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <Card className="min-w-0 lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base">Недавние тренировки</CardTitle>
-              <CardDescription>Нажмите на запись для просмотра подходов и заметок</CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm">
               <Link to="/history">
@@ -307,9 +286,19 @@ export const DashboardPage: React.FC = () => {
             </Button>
           </CardHeader>
           <CardContent>
-            {recentWorkoutsQuery.isLoading ? (
-              <p className="text-sm text-muted-foreground py-6">Загрузка тренировок...</p>
-            ) : recent.length === 0 ? (
+            <OverviewRequestStatus query={recentWorkoutsQuery} label="недавние тренировки" online={online} />
+            {duplicateError && (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                  Не удалось дублировать тренировку.
+                  <Button type="button" variant="outline" size="sm" disabled={duplicating || !online}
+                    onClick={() => { void handleDuplicate(duplicateError); }}>
+                    Повторить дублирование
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {recentWorkoutsQuery.data && (recent.length === 0 ? (
               <div className="rounded-lg border border-dashed p-8 text-center space-y-3">
                 <p className="text-sm text-muted-foreground">Записей тренировок пока нет.</p>
                 <Button asChild className="min-h-11">
@@ -317,14 +306,14 @@ export const DashboardPage: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              <Table>
+              <Table className="max-sm:table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Дата</TableHead>
-                    <TableHead>Тренировка</TableHead>
+                    <TableHead className="w-1/4 whitespace-normal sm:w-auto">Дата</TableHead>
+                    <TableHead className="whitespace-normal wrap-anywhere">Тренировка</TableHead>
                     <TableHead className="hidden sm:table-cell">Тип</TableHead>
                     <TableHead className="hidden md:table-cell">Объём</TableHead>
-                    <TableHead className="text-right">Повтор</TableHead>
+                    <TableHead className="w-[52px] whitespace-normal text-right sm:w-auto"><span className="sr-only sm:not-sr-only">Повтор</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -338,17 +327,16 @@ export const DashboardPage: React.FC = () => {
                           : durationLabel(w.durationSeconds);
 
                     return (
-                      <TableRow
-                        key={w.id}
-                        className="cursor-pointer"
-                        onClick={() => navigate(`/workouts/${w.id}`)}
-                      >
-                        <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                      <TableRow key={w.id}>
+                        <TableCell className="whitespace-normal text-muted-foreground tabular-nums">
                           {displayDay(w.workoutDate, { day: 'numeric', month: 'short' })}
                         </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium">{w.title}</span>
+                        <TableCell className="whitespace-normal">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <Link to={`/workouts/${w.id}`}
+                              className="whitespace-normal wrap-anywhere rounded-sm py-1 font-medium underline underline-offset-4 focus-visible:outline-2">
+                              {w.title}
+                            </Link>
                             {w.status !== 'completed' && <Badge variant="secondary">Черновик</Badge>}
                           </div>
                         </TableCell>
@@ -362,12 +350,10 @@ export const DashboardPage: React.FC = () => {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9"
+                            className="size-[36px]"
                             aria-label="Дублировать тренировку"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleDuplicate(w.id);
-                            }}
+                            disabled={duplicating || !online}
+                            onClick={() => { void handleDuplicate(w.id); }}
                           >
                             <Copy className="size-4" />
                           </Button>
@@ -377,7 +363,7 @@ export const DashboardPage: React.FC = () => {
                   })}
                 </TableBody>
               </Table>
-            )}
+            ))}
           </CardContent>
         </Card>
 
@@ -385,11 +371,14 @@ export const DashboardPage: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Восстановление сегодня</CardTitle>
-              <CardDescription>
-                {recoveryTodayQuery.data
-                  ? `Чек-ин на ${displayDay(today)} сохранён`
-                  : `Чек-ин на ${displayDay(today)} ещё не заполнен`}
-              </CardDescription>
+              <OverviewRequestStatus query={recoveryTodayQuery} label="чек-ин" online={online} />
+              {recoveryTodayQuery.data !== undefined && (
+                <CardDescription>
+                  {recoveryTodayQuery.data
+                    ? `Чек-ин на ${displayDay(today)} сохранён`
+                    : `Чек-ин на ${displayDay(today)} ещё не заполнен`}
+                </CardDescription>
+              )}
             </CardHeader>
             {recoveryTodayQuery.data && (
               <CardContent className="text-sm">
@@ -418,12 +407,13 @@ export const DashboardPage: React.FC = () => {
             <CardFooter>
               <Button
                 asChild
-                variant={recoveryTodayQuery.data ? 'outline' : 'default'}
+                variant={recoveryTodayQuery.data === null ? 'default' : 'outline'}
                 className="w-full min-h-11"
               >
                 <Link to="/recovery">
                   <HeartPulse className="size-4 mr-1.5" />
-                  {recoveryTodayQuery.data ? 'Обновить чек-ин' : 'Заполнить чек-ин'}
+                  {recoveryTodayQuery.data === null ? 'Заполнить чек-ин' :
+                    recoveryTodayQuery.data ? 'Обновить чек-ин' : 'Открыть чек-ин'}
                 </Link>
               </Button>
             </CardFooter>
@@ -460,15 +450,8 @@ export const DashboardPage: React.FC = () => {
               </div>
             </CardHeader>
             <CardContent>
-              <ChartContainer config={weekChartConfig} className="h-[160px] w-full">
-                <BarChart data={weekChartData}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
-                  <YAxis allowDecimals={false} hide />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="workouts" fill="var(--color-workouts)" radius={4} />
-                </BarChart>
-              </ChartContainer>
+              <OverviewRequestStatus query={weekWorkoutsQuery} label="активность за неделю" online={online} />
+              {weekItems && <WeeklyActivityChart weekStart={weekStart} workouts={weekItems} />}
             </CardContent>
           </Card>
         </div>

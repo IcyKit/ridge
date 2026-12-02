@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Plus, Search } from 'lucide-react';
+import { Check, Plus, Search, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { METRIC_LABELS } from '@/entities/labels';
 import { api, errorMessage, result, type Schema } from '@/shared/api/client';
+import { useOnline } from '@/shared/lib/offline';
 
 type MetricKey = Schema['MeasurementConfig']['allowed'][number];
 
@@ -27,17 +28,28 @@ const SELECTABLE_METRICS: MetricKey[] = [
 interface ExercisePickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   exercises: Schema['Exercise'][];
+  catalogPending: boolean;
+  catalogError: boolean;
+  catalogFetching: boolean;
+  onRetryCatalog: () => void;
   onSelect: (exercise: Schema['Exercise']) => void;
 }
 
 export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   exercises,
+  catalogPending,
+  catalogError,
+  catalogFetching,
+  onRetryCatalog,
   onSelect,
 }) => {
   const queryClient = useQueryClient();
+  const online = useOnline();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('Все');
   const [creating, setCreating] = useState(false);
@@ -51,7 +63,9 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
 
   const groups = useMemo(() => {
     const set = new Set<string>(['Все']);
-    exercises.forEach((e) => e.muscleGroups?.forEach((m) => set.add(m)));
+    for (const exercise of exercises) {
+      if (!exercise.isArchived) exercise.muscleGroups?.forEach((group) => set.add(group));
+    }
     return Array.from(set).slice(0, 10);
   }, [exercises]);
 
@@ -123,8 +137,13 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[88vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} showCloseButton={false} className="max-w-2xl max-h-[88dvh] flex flex-col">
+        <DialogClose asChild>
+          <Button type="button" variant="ghost" size="icon" aria-label="Закрыть" className="absolute right-3 top-3">
+            <X className="size-4" />
+          </Button>
+        </DialogClose>
+        <DialogHeader className="pr-10">
           <DialogTitle>
             {creating ? 'Новое упражнение' : 'Выбор упражнения'}
           </DialogTitle>
@@ -169,6 +188,7 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
                       type="button"
                       size="sm"
                       variant={active ? 'default' : 'outline'}
+                      aria-pressed={active}
                       onClick={() => toggleMetric(m)}
                       className="min-h-10"
                     >
@@ -198,7 +218,7 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
               >
                 Назад к каталогу
               </Button>
-              <Button type="submit" disabled={saving} className="flex-1 min-h-11">
+              <Button type="submit" disabled={saving || !online} className="flex-1 min-h-11">
                 {saving ? 'Сохранение...' : 'Создать и добавить'}
               </Button>
             </div>
@@ -209,6 +229,8 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
               <div className="relative flex-1">
                 <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  type="search"
+                  aria-label="Поиск упражнений"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Поиск по названию или инвентарю..."
@@ -220,6 +242,7 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
                 variant="outline"
                 onClick={() => setCreating(true)}
                 className="min-h-11 shrink-0"
+                disabled={!online}
               >
                 <Plus className="size-4 mr-1.5" />
                 Своё упражнение
@@ -243,39 +266,52 @@ export const ExercisePickerDialog: React.FC<ExercisePickerDialogProps> = ({
               </ToggleGroup>
             </div>
 
-            <ScrollArea className="h-[340px] pr-2">
-              <div className="space-y-2">
-                {filtered.length === 0 ? (
-                  <div className="text-center py-8 text-sm text-muted-foreground">
-                    Ничего не найдено. Попробуйте другой запрос или создайте своё упражнение.
-                  </div>
-                ) : (
-                  filtered.map((ex) => (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      onClick={() => {
-                        onSelect(ex);
-                        onOpenChange(false);
-                      }}
-                      className="w-full p-3 rounded-lg border bg-card hover:bg-accent text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-sm">{ex.name}</span>
-                          {ex.ownerUserId && <Badge variant="secondary">Своё</Badge>}
+            {catalogError && (
+              <Alert role="status">
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                  {online ? 'Не удалось загрузить каталог упражнений.' : 'Каталог недоступен без подключения к сети.'}
+                  <Button type="button" variant="outline" size="sm" disabled={!online || catalogFetching} onClick={onRetryCatalog}>
+                    Повторить загрузку
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {catalogPending && <p role="status" className="text-sm text-muted-foreground">Загрузка каталога…</p>}
+            {(!catalogPending && (!catalogError || filtered.length > 0)) && (
+              <ScrollArea className="min-h-0 flex-1 pr-2 [&_[data-slot=scroll-area-viewport]]:max-h-[min(340px,45dvh)]">
+                <div className="space-y-2">
+                  {filtered.length === 0 ? (
+                    <div className="text-center py-8 text-sm text-muted-foreground">
+                      Ничего не найдено. Попробуйте другой запрос или создайте своё упражнение.
+                    </div>
+                  ) : (
+                    filtered.map((ex) => (
+                      <button
+                        key={ex.id}
+                        type="button"
+                        onClick={() => {
+                          onSelect(ex);
+                          onOpenChange(false);
+                        }}
+                        className="w-full p-3 rounded-lg border bg-card hover:bg-accent text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-sm">{ex.name}</span>
+                            {ex.ownerUserId && <Badge variant="secondary">Своё</Badge>}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                            {(ex.muscleGroups ?? []).slice(0, 3).join(' · ')}
+                            {ex.equipment?.length ? ` · ${ex.equipment.join(', ')}` : ''}
+                          </div>
                         </div>
-                        <div className="text-xs text-muted-foreground mt-0.5 truncate">
-                          {(ex.muscleGroups ?? []).slice(0, 3).join(' · ')}
-                          {ex.equipment?.length ? ` · ${ex.equipment.join(', ')}` : ''}
-                        </div>
-                      </div>
-                      <Plus className="size-4 text-muted-foreground shrink-0" />
-                    </button>
-                  ))
-                )}
-              </div>
-            </ScrollArea>
+                        <Plus className="size-4 text-muted-foreground shrink-0" />
+                      </button>
+                    ))
+                  )}
+                </div>
+              </ScrollArea>
+            )}
           </div>
         )}
       </DialogContent>
